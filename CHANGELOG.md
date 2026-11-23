@@ -3,6 +3,15 @@
 Changes per released version, newest first. Versions are git tags; the
 packages carry the same number.
 
+## Unreleased
+
+- `rbprobe` and the install report an install of the original RadioBerry
+  software as a blocker, naming each of its files found: its loaded
+  driver, its module in any kernel, its overlay, its unit (which overrides
+  this package's), its init script, daemon and header. Nothing is
+  removed. The install no longer starts the service while the original's
+  unit overrides it.
+
 ## 0.7.0 - 2026-11-20
 
 - Gateware: the radio core is this project's own, block by block, each

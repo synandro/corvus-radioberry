@@ -169,8 +169,10 @@ FakeSource development_pi() {
                    : ConfigResult{ConfigError::kConfDoneLow};
     };
 
-    s.files["/etc/systemd/system/radioberry.service"] = "[Service]\n";
+    s.files["/etc/systemd/system/radioberry.service"] =
+        "[Service]\nExecStart=/etc/init.d/radioberryd start\n";
     s.files["/etc/init.d/radioberryd"] = "#!/bin/sh\n";
+    s.files["/usr/local/bin/radioberry"] = "";
     s.commands[{"systemctl", "is-enabled", "radioberry.service"}] = {1, "disabled\n"};
     s.commands[{"systemctl", "is-active", "radioberry.service"}] = {3, "inactive\n"};
     s.files["/proc/net/udp"] =
@@ -206,7 +208,9 @@ FakeSource working_pi() {
     s.files["/sys/bus/spi/devices/spi0.0/receivers"] = "6\n";
     s.files["/sys/bus/spi/devices/spi0.0/transmitters"] = "1\n";
     s.files["/sys/bus/spi/devices/spi0.0/transport"] = "rp1-pio\n";
+    s.files.erase("/etc/systemd/system/radioberry.service");
     s.files.erase("/etc/init.d/radioberryd");
+    s.files.erase("/usr/local/bin/radioberry");
     s.files["/usr/local/sbin/radioberryd"] = "";
     s.commands[{"/usr/local/sbin/radioberryd", "--version"}] = {0, "radioberryd v0.1.0\n"};
     s.commands[{"systemctl", "is-enabled", "radioberry.service"}] = {0, "enabled\n"};

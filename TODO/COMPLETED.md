@@ -3,6 +3,21 @@
 Newest first. Each entry gives the date, what was done, its acceptance
 result, and where it lives.
 
+- 2026-11-23: `rbprobe` and the install report an install of the original
+  RadioBerry software (squash of item/rbprobe-original). `software.original`
+  is a blocker naming each file found: the loaded driver
+  (`/sys/class/radioberry`), its module in any kernel's
+  `kernel/drivers/sdr` or elsewhere by its description, its overlay (by
+  strings only its overlays contain), its unit in `/etc` running its init
+  script, the init script, daemon and header; it replaces the
+  `software.legacy` warning and removes nothing. `postinst` prints the
+  same files and does not start the service while the original's unit
+  overrides this package's. Acceptance: tests through the fake source for
+  each file alone, all together and this project's own files not
+  reported (39 rbprobe cases pass, every new line covered); the postinst
+  check run under dash with and without the files; on the Pi 5 with only
+  the 0.7.0 packages, the branch's `rbprobe` exits 0 with no
+  `software.original` finding.
 - 2026-11-20: Release 0.7.0 (develop `88a7a51`, main `f9ea007`, tag
   `v0.7.0`; squash of item/gateware-core). The core takeover done
   (stages 1 to 7, with stage 4 folded into 7), plus the ADC capture clock

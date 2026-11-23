@@ -182,26 +182,6 @@ item is removed from here and recorded at the top of
       behind. Confirm with per-socket drops (`ss -uamp`) while it runs;
       a larger `net.core.rmem_default` is the board owner's decision.
 
-## 5. Tools (`tools/`)
-
-- [ ] `rbprobe` reports an install of the original RadioBerry software
-      (its installer is a shell script dpkg cannot see, and both installs
-      use the same names). Signals, from definitive to supporting:
-      `/dev/radioberry` not a misc device (major 10) or
-      `/sys/class/radioberry/` present; the version strings of the loaded
-      module and any `radioberry.ko` on disk; the installed
-      `radioberry.dtbo` differing from the packaged copy or decompiling to
-      `sdr,radioberry` at `/`;
-      `/lib/modules/$(uname -r)/kernel/drivers/sdr/radioberry.ko`;
-      `/etc/systemd/system/radioberry.service` with
-      `ExecStart=/etc/init.d/radioberryd`, `/etc/init.d/radioberryd`,
-      `/usr/local/bin/radioberry`. Report a blocker named "the original
-      RadioBerry software" with the files found and what to remove; remove
-      nothing; point to [docs/original-software.md](../docs/original-software.md);
-      `postinst` prints the same. Acceptance: tests through the fake source
-      for each signal alone and combined, and no finding on a Pi with only
-      the packages installed.
-
 ## 6. SoapySDR module (`soapy/`)
 
 - [ ] The module: what is left after the runs on both boards is in

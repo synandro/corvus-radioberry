@@ -52,6 +52,31 @@ if [ "$1" = configure ]; then
             "or later. Update the kernel ('sudo apt full-upgrade') and reboot." >&2
     fi
 
+    # The original RadioBerry software is installed by a shell script dpkg
+    # cannot see, under this package's names. Its files are reported (as
+    # rbprobe does) and left in place.
+    original=""
+    [ -e /sys/class/radioberry ] && original="$original /sys/class/radioberry"
+    for f in /lib/modules/*/kernel/drivers/sdr/radioberry.ko; do
+        [ -e "$f" ] && original="$original $f"
+    done
+    for f in /boot/firmware/overlays/radioberry.dtbo /boot/overlays/radioberry.dtbo; do
+        if grep -qs -e radioberry_ctrl_spi -e rx-sample-gpio "$f"; then
+            original="$original $f"
+        fi
+    done
+    if grep -qs /etc/init.d/radioberryd /etc/systemd/system/radioberry.service; then
+        original="$original /etc/systemd/system/radioberry.service"
+    fi
+    for f in /etc/init.d/radioberryd /usr/local/bin/radioberry /usr/local/include/radioberry_ioctl.h; do
+        [ -e "$f" ] && original="$original $f"
+    done
+    if [ -n "$original" ]; then
+        echo "radioberry: the original RadioBerry software is installed:$original." \
+            "Remove it as docs/original-software.md describes" \
+            "(https://github.com/tomdionysus/corvus-radioberry); nothing was removed." >&2
+    fi
+
     if ! grep -qs '^dtoverlay=radioberry$' /boot/firmware/config.txt; then
         echo "radioberry: add 'dtparam=i2c_arm=on' and 'dtoverlay=radioberry' to" \
             "/boot/firmware/config.txt and reboot to enable the RadioBerry." >&2
@@ -89,7 +114,10 @@ if [ "$1" = configure ] && [ -e /sys/module/radioberry ]; then
 fi
 
 # radioberry.service binds to /dev/radioberry: start it now only if the
-# driver is already up; otherwise it starts at the next boot.
-if [ "$1" = configure ] && [ -d /run/systemd/system ] && [ -c /dev/radioberry ]; then
+# driver is already up; otherwise it starts at the next boot. Not while the
+# original software's unit in /etc overrides this package's: that would
+# start the original daemon.
+if [ "$1" = configure ] && [ -d /run/systemd/system ] && [ -c /dev/radioberry ] &&
+    ! grep -qs /etc/init.d/radioberryd /etc/systemd/system/radioberry.service; then
     deb-systemd-invoke restart radioberry.service >/dev/null || true
 fi

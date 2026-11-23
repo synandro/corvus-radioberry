@@ -677,11 +677,7 @@ private:
         if (path.is_null()) {
             add(Severity::kBlocker, "software.daemon", "radioberryd is not installed");
         }
-        if (src_.exists("/etc/init.d/radioberryd")) {
-            add(Severity::kWarning, "software.legacy",
-                "the original RadioBerry init script /etc/init.d/radioberryd is installed");
-        }
-
+        n.set("original", original_software());
         n.set("udp_ports", udp_ports());
         n.set("liquid_dsp", dpkg_version("libliquid"));
         n.set("other_soapy_modules", other_soapy_modules());
@@ -699,6 +695,92 @@ private:
         pihpsdr.set("version", dpkg_version("pihpsdr"));
         n.set("pihpsdr", std::move(pihpsdr));
         return n;
+    }
+
+    // The original RadioBerry software's installer is a shell script dpkg
+    // cannot see, and it uses this project's names: its unit in /etc
+    // overrides this package's, and its module can be the one modprobe
+    // loads. Each file found is one entry; nothing is removed.
+    Node original_software() {
+        Node list = Node::seq();
+        std::vector<std::string> paths;
+        auto found = [&](const std::string& path, const char* what) {
+            if (std::find(paths.begin(), paths.end(), path) != paths.end()) {
+                return;
+            }
+            paths.push_back(path);
+            Node e = Node::map();
+            e.set("path", path);
+            e.set("what", std::string(what));
+            list.push(std::move(e));
+        };
+
+        // Its driver registers a device class "radioberry"; this project's
+        // is a misc device.
+        if (src_.exists("/sys/class/radioberry")) {
+            found("/sys/class/radioberry", "its driver, loaded");
+        }
+        // Its installer copies the module into kernel/drivers/sdr of the
+        // kernel it ran on; one elsewhere is known by its description.
+        auto kernels = src_.list_dir("/lib/modules");
+        std::sort(kernels.begin(), kernels.end());
+        for (const auto& k : kernels) {
+            const std::string path = "/lib/modules/" + k + "/kernel/drivers/sdr/radioberry.ko";
+            if (src_.exists(path)) {
+                found(path, "its driver");
+            }
+        }
+        if (!kernel_.empty()) {
+            const std::string root = "/lib/modules/" + kernel_ + "/";
+            for (const auto& line :
+                 split_lines(src_.read_file(root + "modules.dep").value_or(""))) {
+                const std::string path = root + line.substr(0, line.find(':'));
+                if (base_name(path).rfind("radioberry.ko", 0) != 0) {
+                    continue;
+                }
+                auto r = src_.run({"modinfo", "-F", "description", path});
+                if (r && r->exit_status == 0 &&
+                    r->output.rfind("Radioberry SDR device driver", 0) == 0) {
+                    found(path, "its driver");
+                }
+            }
+        }
+        // Its overlays name an spi0 device "radioberry_ctrl_spi" (Pi 5) or a
+        // GPIO "rx-sample-gpio" (Pi 4); this project's has neither.
+        for (const char* path :
+             {"/boot/firmware/overlays/radioberry.dtbo", "/boot/overlays/radioberry.dtbo"}) {
+            const auto dtbo = src_.read_file(path).value_or("");
+            if (dtbo.find("radioberry_ctrl_spi") != std::string::npos ||
+                dtbo.find("rx-sample-gpio") != std::string::npos) {
+                found(path, "its overlay");
+            }
+        }
+        const std::string unit = "/etc/systemd/system/radioberry.service";
+        if (src_.read_file(unit).value_or("").find("/etc/init.d/radioberryd") !=
+            std::string::npos) {
+            found(unit, "its unit, which overrides this package's");
+        }
+        if (src_.exists("/etc/init.d/radioberryd")) {
+            found("/etc/init.d/radioberryd", "its init script");
+        }
+        if (src_.exists("/usr/local/bin/radioberry")) {
+            found("/usr/local/bin/radioberry", "its daemon");
+        }
+        if (src_.exists("/usr/local/include/radioberry_ioctl.h")) {
+            found("/usr/local/include/radioberry_ioctl.h", "its header");
+        }
+
+        if (!paths.empty()) {
+            std::string message = "the original RadioBerry software is installed: ";
+            for (std::size_t i = 0; i < paths.size(); ++i) {
+                message += (i == 0 ? "" : ", ") + paths[i];
+            }
+            message +=
+                ". Remove it as docs/original-software.md describes "
+                "(https://github.com/tomdionysus/corvus-radioberry); rbprobe removes nothing";
+            add(Severity::kBlocker, "software.original", std::move(message));
+        }
+        return list;
     }
 
     // SoapySDR modules from the original RadioBerry project (and forks of
