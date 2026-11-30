@@ -42,7 +42,7 @@ default. The ones most set:
 |---|---|---|
 | `frequency_ppm` | `22.9` | your RadioBerry's frequency error ([calibration](calibration.md)); 22.9 is typical |
 | `allow_tx` | `false` | `true` to transmit |
-| `allow_pa` | `false` | `true` to use the PA; connect a rated antenna or dummy load first |
+| `allow_pa` | `false` | `true` to use the PA, or anything keyed from CN301 pin 3 or 4 (a T/R relay, an external amplifier); connect a rated antenna or dummy load first |
 | `drive_ceiling` | `150` | the highest drive sent, 0 to 255 |
 | `protocols` | `1,2` | `1` or `2` to serve one protocol only |
 

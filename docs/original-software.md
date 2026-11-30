@@ -34,3 +34,13 @@ is not used and can be deleted. Keep `dtoverlay=radioberry` in
 
 Then install this software ([Quickstart](quickstart.md)), reboot, and
 check that `rbprobe` exits 0.
+
+## Transmit and the T/R line
+
+The original's gateware raises CN301 pin 3 (`ptt_out`) on every
+transmission. This software raises it, and pin 4, only with both
+`allow_tx: true` and `allow_pa: true` in `/etc/radioberry/config.yaml`;
+the installed config has both off. A T/R relay, sequencer or external
+amplifier keyed from CN301 needs both set, or it never switches while
+the radio transmits. The pins and their conditions are in
+[The PA5W V2 amplifier board](pa.md#radioberry-cn301).

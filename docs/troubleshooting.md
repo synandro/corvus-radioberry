@@ -45,6 +45,9 @@ Choose fewer receivers or a lower rate in the client.
 
 - "MOX refused": set `allow_tx: true` in `/etc/radioberry/config.yaml` and
   `sudo systemctl restart radioberry`. The PA also needs `allow_pa: true`.
+- A T/R relay or external amplifier on CN301 pin 3 or 4 does not switch:
+  set `allow_pa: true`. The gateware holds those pins low without it
+  ([PA board](pa.md#radioberry-cn301)).
 - Little or no output: lower piHPSDR's per-band PA calibration (about 45
   to 50). The log's "PTT on: drive N" line shows the drive that reached
   the radio, capped at `drive_ceiling` (150 as installed).
