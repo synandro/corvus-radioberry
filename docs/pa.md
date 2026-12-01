@@ -49,6 +49,17 @@ keyed with the transmit permission and PA allowed set; envpa and the
 bias line also need PA enable
 ([gateware/docs/interfaces.md](https://github.com/tomdionysus/corvus-radioberry/blob/main/gateware/docs/interfaces.md)).
 
+| CN301 pin | High while transmitting, with `allow_tx: true` and |
+|---|---|
+| 3 `exttr` | `allow_pa: true` |
+| 4 `inttr` | `allow_pa: true`, and the client's PA enable on or its T/R disable off |
+| 7 bias, 8 `envpa` | `allow_pa: true` and the client's PA enable on |
+
+With `allow_pa: false` (as installed) all four stay low. A T/R relay or
+external amplifier keyed from pin 3 or 4 therefore needs
+`allow_pa: true`, whether or not this board is fitted; the original
+software drove pin 3 on every transmission.
+
 The board's PTT, key and paddle inputs go to the FPGA's CN301 pins, not to
 the Pi. The gateware keys the radio from the key and PTT inputs (FPGA
 pins 120 and 121) only while the software has given the transmit
@@ -65,8 +76,10 @@ target idle current for the AURSINC FETs is not published.
 
 ## Software
 
-- `radioberryd` passes on a client's PA enable (command 0x09 bit 19, which
-  drives envpa) only with `allow_pa: true`; the installed config has it off.
+- `radioberryd` sets PA allowed while transmitting, and passes on a
+  client's PA enable (command 0x09 bit 19, which drives envpa), only with
+  `allow_pa: true`; the installed config has it off. Without it the board
+  is never keyed, and neither is anything else on CN301 pins 3 and 4.
 - There are no thermal or current interlocks: the board has no sensors
   the software can read. Protection is the operator, the trimmer ceiling,
   the drive ceiling and the transmit watchdog.

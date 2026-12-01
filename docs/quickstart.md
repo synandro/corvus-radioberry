@@ -2,7 +2,9 @@
 
 For a Raspberry Pi 4 or 5 running Raspberry Pi OS (Debian 13 trixie,
 64-bit) with a RadioBerry fitted whose FPGA is a 10CL025 (the chip's
-marking starts `10CL025`). If the original RadioBerry software was
+marking starts `10CL025`) or a 10CL016 (untested,
+[CL016](../gateware/docs/cl016.md)); the driver picks the image for the
+FPGA. If the original RadioBerry software was
 installed, [remove it first](original-software.md).
 
 ## 1. Install
@@ -42,7 +44,7 @@ default. The ones most set:
 |---|---|---|
 | `frequency_ppm` | `22.9` | your RadioBerry's frequency error ([calibration](calibration.md)); 22.9 is typical |
 | `allow_tx` | `false` | `true` to transmit |
-| `allow_pa` | `false` | `true` to use the PA; connect a rated antenna or dummy load first |
+| `allow_pa` | `false` | `true` to use the PA, or anything keyed from CN301 pin 3 or 4 (a T/R relay, an external amplifier); connect a rated antenna or dummy load first |
 | `drive_ceiling` | `150` | the highest drive sent, 0 to 255 |
 | `protocols` | `1,2` | `1` or `2` to serve one protocol only |
 

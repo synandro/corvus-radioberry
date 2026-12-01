@@ -3,7 +3,19 @@
 Changes per released version, newest first. Versions are git tags; the
 packages carry the same number.
 
-## Unreleased
+## 0.8.0 - 2026-11-30
+
+- Documentation: `allow_pa` also gates the T/R lines on CN301 pins 3 and
+  4, so a relay or external amplifier keyed from them needs it; the
+  original software drove pin 3 on every transmission
+  ([PA board](docs/pa.md#radioberry-cn301)).
+- Gateware for the 10CL016, untested on hardware: an image for each board
+  with six receivers, the receive filter's sample memories split by depth
+  to fit its memory blocks. The driver loads the 10CL025 image and, when the
+  FPGA rejects it, the 10CL016 image; the packages install and link both.
+  `rbprobe` knows both images and `--identify` tries both. On the 10CL016
+  the AD9866 transmit bus misses its setup timing
+  ([CL016](gateware/docs/cl016.md)).
 
 - `rbprobe` and the install report an install of the original RadioBerry
   software as a blocker, naming each of its files found: its loaded
@@ -11,6 +23,16 @@ packages carry the same number.
   this package's), its init script, daemon and header. Nothing is
   removed. The install no longer starts the service while the original's
   unit overrides it.
+
+- Packages: the install says when no driver was built for the running
+  kernel (its headers missing, or the DKMS build failed) and what to do,
+  instead of succeeding silently.
+
+- Documentation rationalised: the Raspberry Pi 4 and 5 pages merged into
+  [Requirements and boards](docs/platform.md); the gateware's plans,
+  evaluations and rework records replaced by one page on the
+  [radio core](gateware/docs/core.md) and one on
+  [the board](gateware/docs/hardware-discovery.md).
 
 ## 0.7.0 - 2026-11-20
 

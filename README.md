@@ -8,14 +8,15 @@
 
 A self-contained software stack for the
 [RadioBerry 2.x HF transceiver HAT](https://github.com/pa3gsb/Radioberry-2.x/wiki)
-on a Raspberry Pi 4 or 5 with a 10CL025 FPGA:
+on a Raspberry Pi 4 or 5 with a 10CL025 FPGA (or a 10CL016, untested on
+hardware: [CL016](gateware/docs/cl016.md)):
 
 | Component | What it is |
 |---|---|
 | [Driver](driver/README.md) | `radioberry.ko`, the Linux kernel driver: loads the gateware, streams samples over the Pi 5's PIO or the Pi 4's PCM block |
 | [Daemon](daemon/README.md) | `radioberryd`, serving openHPSDR Protocol 1 and Protocol 2 to clients such as piHPSDR and WSJT-X, with control of an [AURSINC PA5W V2](https://www.aursinc.com/products/aursinc-radioberry-preamp-board-v2-output-1-5w-3w-for-hf-power-ampfier-10w-100w-pa-for-raspberry-pi-4-4b) amplifier board |
 | [SoapySDR module](soapy/README.md) | optional: the radio as a SoapySDR device, for GNU Radio, CubicSDR, Quisk and others |
-| [Gateware](gateware/README.md) | the FPGA images, one per Pi, built from GPL source |
+| [Gateware](gateware/README.md) | the FPGA images, one per Pi and FPGA, built from GPL source |
 | [Tools](docs/tools.md) | `rbprobe`, which checks every layer from the Pi to the FPGA and says what is wrong, and other diagnostics |
 
 It installs as Debian packages against the current Raspberry Pi OS kernel,
@@ -67,8 +68,8 @@ doesn't yet: [docs/status.md](docs/status.md). Changes per version:
 
 ## Roadmap
 
-- I'd like to make a variant of the gateware for CL016 based RadioBerry
-  boards, if someone with one will test it for me.
+- The CL016 gateware ([CL016](gateware/docs/cl016.md)) needs testing on a
+  CL016 RadioBerry: receive first, then transmit.
 - An external review of the gateware lists what would make it more
   reliable, observable and numerically careful; the
   [gateware review](gateware/docs/review.md) has each finding and how far

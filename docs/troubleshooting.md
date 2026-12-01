@@ -14,9 +14,12 @@ can run. The daemon logs to `journalctl -u radioberry`.
 
 ## The gateware does not load
 
-`rbprobe` reports CONF_DONE low, or the kernel log says the image "is
-built for a 10CL025 FPGA": the gateware is for the 10CL025 only. Read the
-chip's marking; a board with a 10CL016 is not supported yet.
+The driver loads the 10CL025 image and, if the FPGA rejects it, the
+10CL016 image; the kernel log names the one that configured. If both are
+rejected ("the FPGA did not take the gateware" or "nSTATUS went low"),
+check that the chip's marking starts `10CL025` or `10CL016`, that both
+images are in `/lib/firmware` (`rbprobe` reports a missing one), and the
+board's power.
 
 On a Raspberry Pi 4, "the PCM block is enabled for audio" in the kernel
 log means `dtparam=i2s=on` or an audio overlay is in `config.txt`: remove
@@ -38,13 +41,16 @@ tests.
 ## Fewer receivers than asked for
 
 The log says "N receivers at R ksps asked for; running M": the board
-carries no more ([Raspberry Pi 4](rpi4.md), [Raspberry Pi 5](rpi5.md)).
+carries no more ([capacity](platform.md)).
 Choose fewer receivers or a lower rate in the client.
 
 ## No transmit
 
 - "MOX refused": set `allow_tx: true` in `/etc/radioberry/config.yaml` and
   `sudo systemctl restart radioberry`. The PA also needs `allow_pa: true`.
+- A T/R relay or external amplifier on CN301 pin 3 or 4 does not switch:
+  set `allow_pa: true`. The gateware holds those pins low without it
+  ([PA board](pa.md#radioberry-cn301)).
 - Little or no output: lower piHPSDR's per-band PA calibration (about 45
   to 50). The log's "PTT on: drive N" line shows the drive that reached
   the radio, capped at `drive_ceiling` (150 as installed).

@@ -8,7 +8,8 @@
 // exactly what it got. Records the last command for checks.
 `timescale 1ns / 1ps
 module rbv_core #(
-    parameter NR = 3, parameter PERIOD = 256, parameter TX_PERIOD = 64
+    parameter NR = 3, parameter PERIOD = 256, parameter TX_PERIOD = 64,
+    parameter FIR_MAX_DEPTH = 0  // the core's; unused here
 ) (
     input clk, input clk_2x, input rst_channels, input rst_all, input rst_nco,
     input run, input qmsec_pulse,

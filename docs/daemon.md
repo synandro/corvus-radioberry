@@ -37,7 +37,7 @@ Stop the service before running anything else that opens
 | `protocols` | `--protocols LIST` | `1,2` | protocols to serve: `1`, `2` or `1,2` |
 | `realtime` | `--realtime BOOL` | `false` as installed (`true` without the file) | SCHED_FIFO threads and locked memory |
 | `allow_tx` | `--allow-tx BOOL` | `false` | let the owning client transmit |
-| `allow_pa` | `--allow-pa BOOL` | `false` | pass on the client's PA enable while transmitting |
+| `allow_pa` | `--allow-pa BOOL` | `false` | raise the T/R lines (CN301 pins 3 and 4) and pass on the client's PA enable while transmitting |
 | `drive_ceiling` | `--drive-ceiling N` | `150` as installed (`0` without the file) | highest drive level sent, 0 to 255 |
 | `tx_watchdog_s` | `--tx-watchdog-s N` | `120` | longest continuous MOX, seconds |
 | `jack_keying` | `--jack-keying BOOL` | `false` | let the key jack key the radio while a client owns it, without MOX; needs `allow_tx` |
@@ -71,7 +71,8 @@ Stop the service before running anything else that opens
   Protocol 2 samples still pass through the decimator, so its filter holds
   the client's signal when transmission starts.
 - PA allowed (`RADIOBERRY_CMD_PA_ALLOWED`) is set with MOX only with
-  `allow_pa: true`; the gateware holds every PA line low without it.
+  `allow_pa: true`; the gateware holds every PA line low without it,
+  the T/R lines on CN301 pins 3 and 4 included ([PA board](pa.md#radioberry-cn301)).
 - No PA interlock is claimed.
 
 ## Idle
@@ -88,8 +89,8 @@ Run is clear, so the driver streams nothing either.
 - Discovery reports board 6 with the gateware's version, which piHPSDR
   takes as a Hermes-Lite 2, and the gateware's receiver count as DDCs.
 - The gateware runs every receiver at one rate, the highest any enabled
-  DDC asks for (48 to 384 ksps, within the board's capacity:
-  [Raspberry Pi 4](rpi4.md), [Raspberry Pi 5](rpi5.md)); a DDC asking for
+  DDC asks for (48 to 384 ksps, within the board's
+  [capacity](platform.md)); a DDC asking for
   less is decimated in the daemon.
 - TX I/Q arrives at 192 ksps and is decimated to the gateware's 48 ksps.
 - The silent Mic/Line packets that clock the client's transmitter and the
