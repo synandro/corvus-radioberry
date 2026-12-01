@@ -7,8 +7,9 @@ uses the same names as this one
 both ends up with no `/dev/radioberry`, or with the original daemon
 running against this driver.
 
-Remove the original's files before installing this software, or after,
-if `rbprobe` reports the driver missing:
+`rbprobe` and the install report each of the original's files they find
+(`rbprobe`'s `software.original` blocker); neither removes anything. Remove
+them before installing this software, or after:
 
 ```
 sudo systemctl disable --now radioberry

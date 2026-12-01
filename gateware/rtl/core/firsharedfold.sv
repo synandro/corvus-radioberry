@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Design A+B of docs/core-rework.md, section 9: one decimate-by-8 receive
+// The receive filter of docs/core.md: one decimate-by-8 receive
 // filter shared by all the receivers (as design B, firshared.sv, with the
 // same ports and module name) that also uses the coefficients' symmetry
 // (as design A, firfold.sv). With the core's 976 coefficients (its
@@ -39,7 +39,8 @@
 // that at a rate: a group that arrives while the last is still being
 // summed is dropped, and its output with it.
 module firshared #(
-    parameter int NR = 6    // receivers, 1 to 10
+    parameter int NR = 6,           // receivers, 1 to 10
+    parameter int MEM_MAX_DEPTH = 0 // the sample memories' fir_sdpram MAX_DEPTH
 ) (
     input  logic               rst_all,
     input  logic               clock,       // 76.8 MHz
@@ -196,7 +197,7 @@ module firshared #(
                 end
             end
         end
-        fir_sdpram #(.W(32), .D(NR * 128), .AW(KB + 7)) ram (
+        fir_sdpram #(.W(32), .D(NR * 128), .AW(KB + 7), .MAX_DEPTH(MEM_MAX_DEPTH)) ram (
             .clk(clock_2x), .we(we && wclass == c), .waddr(waddr), .wdata(wdata),
             .raddr({rk, ra}), .q(q_r)
         );

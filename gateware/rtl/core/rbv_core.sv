@@ -2,8 +2,8 @@
 //
 // The radio core: up to six receivers and one transmitter between the
 // AD9866's 12-bit converters and the image's links to the Pi, on the
-// 76.8 MHz radio clock (and 153.6 MHz for the shared blocks). Takeover
-// stage 7 (TODO/2026-11-19-core-top.md): this project's own top in place
+// 76.8 MHz radio clock (and 153.6 MHz for the shared blocks). Design:
+// docs/core.md. This project's own top in place
 // of the Hermes-Lite 2 core's radio.v, with its own registers; the
 // driver turns the Hermes-Lite 2 commands clients send into them. The
 // keying state machine keeps radio.v's states and timings (radio.v is
@@ -45,7 +45,8 @@
 // so the two produce the same outputs from the same commands
 // (sim/core_cmp_tb.sv).
 module rbv_core #(
-    parameter int NR = 6                   // receivers, 1 to 6
+    parameter int NR = 6,                  // receivers, 1 to 6
+    parameter int FIR_MAX_DEPTH = 0        // the receive filter's memories (fir_sdpram MAX_DEPTH)
 ) (
     input  logic               clk,          // 76.8 MHz
     input  logic               clk_2x,       // 153.6 MHz, edges aligned with clk
@@ -218,7 +219,7 @@ module rbv_core #(
         .clock(clk), .clock_2x(clk_2x), .rst_all(rst_all), .decimation(rate),
         .in_strobe(int_rdy[0]), .int_i(vc_ii), .int_q(vc_iq),
         .out_strobe(fs_x), .out_i(fs_xr), .out_q(fs_xi));
-    firshared #(.NR(NR)) fir_shared (
+    firshared #(.NR(NR), .MEM_MAX_DEPTH(FIR_MAX_DEPTH)) fir_shared (
         .rst_all(rst_all), .clock(clk), .clock_2x(clk_2x), .last_chan(last_chan),
         .x_avail(fs_x), .x_real(fs_xr), .x_imag(fs_xi),
         .y_avail(fs_y), .y_real(fs_yr), .y_imag(fs_yi));

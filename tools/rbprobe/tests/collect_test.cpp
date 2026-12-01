@@ -123,7 +123,8 @@ TEST_CASE("development Pi: boot, firmware and software", "[collect]") {
     CHECK(str(r, "software.daemon.service_enabled") == "disabled");
     CHECK(str(r, "software.daemon.service_active") == "inactive");
     CHECK(has(r, "software.daemon", Severity::kBlocker));
-    CHECK(has(r, "software.legacy", Severity::kWarning));
+    CHECK(has(r, "software.original", Severity::kBlocker));
+    CHECK(r.root.at("software.original")->items().size() == 3);
     CHECK(r.root.at("software.udp_ports")->items().empty());
     CHECK(str(r, "software.liquid_dsp") == "1.7.0-1");
     CHECK(str(r, "software.pihpsdr.path") == "/usr/local/bin/pihpsdr");
@@ -137,6 +138,126 @@ TEST_CASE("development Pi: boot, firmware and software", "[collect]") {
     CHECK(flag(r, "fpga.config_lines.configured"));
     CHECK(has(r, "fpga.type", Severity::kInfo));
     CHECK_FALSE(has_id(r, "firmware.fpga"));
+}
+
+TEST_CASE("the original RadioBerry software is reported from each of its files", "[collect]") {
+    const std::string k = "6.18.60+rpt-rpi-2712";
+    const std::string old_k = "6.12.47+rpt-rpi-2712";
+    const std::string sdr = "/lib/modules/" + k + "/kernel/drivers/sdr/radioberry.ko";
+    const std::string old_sdr = "/lib/modules/" + old_k + "/kernel/drivers/sdr/radioberry.ko";
+    const std::string extra = "/lib/modules/" + k + "/extra/radioberry.ko";
+    const std::string unit = "/etc/systemd/system/radioberry.service";
+    const std::string dtbo = "/boot/firmware/overlays/radioberry.dtbo";
+    const std::string old_dtbo = "/boot/overlays/radioberry.dtbo";
+    const std::string described = "Radioberry SDR device driver. (rpi-5)\n";
+
+    struct Case {
+        const char* name;
+        std::function<void(FakeSource&)> set;
+        std::vector<std::string> paths;
+    };
+    const std::vector<Case> cases = {
+        {"loaded driver",
+         [](FakeSource& s) { s.dirs.insert("/sys/class/radioberry/radioberry"); },
+         {"/sys/class/radioberry"}},
+        {"module in kernel/drivers/sdr, any kernel",
+         [&](FakeSource& s) {
+             s.files[sdr] = "";
+             s.files[old_sdr] = "";
+         },
+         {old_sdr, sdr}},
+        {"module elsewhere, known by its description",
+         [&](FakeSource& s) {
+             s.files["/lib/modules/" + k + "/modules.dep"] +=
+                 "extra/radioberry.ko:\nkernel/drivers/sdr/radioberry.ko:\n";
+             s.files[extra] = "";
+             s.files[sdr] = "";
+             s.commands[{"modinfo", "-F", "description", extra}] = {0, described};
+             s.commands[{"modinfo", "-F", "description", sdr}] = {0, described};
+         },
+         // Found twice (path and description), listed once.
+         {sdr, extra}},
+        {"Pi 5 overlay",
+         [&](FakeSource& s) {
+             s.files[dtbo] = std::string("\xd0\x0d\xfe\xed radioberry_ctrl_spi\0", 26);
+         },
+         {dtbo}},
+        {"Pi 4 overlay in /boot/overlays",
+         [&](FakeSource& s) { s.files[old_dtbo] = "rx-sample-gpio"; },
+         {old_dtbo}},
+        {"unit running its init script",
+         [&](FakeSource& s) { s.files[unit] = "ExecStart=/etc/init.d/radioberryd start\n"; },
+         {unit}},
+        {"init script",
+         [](FakeSource& s) { s.files["/etc/init.d/radioberryd"] = ""; },
+         {"/etc/init.d/radioberryd"}},
+        {"daemon",
+         [](FakeSource& s) { s.files["/usr/local/bin/radioberry"] = ""; },
+         {"/usr/local/bin/radioberry"}},
+        {"header",
+         [](FakeSource& s) { s.files["/usr/local/include/radioberry_ioctl.h"] = ""; },
+         {"/usr/local/include/radioberry_ioctl.h"}},
+    };
+
+    auto paths_of = [](const Report& r) {
+        std::vector<std::string> out;
+        for (const auto& e : r.root.at("software.original")->items()) {
+            out.push_back(e.find("path")->as_string());
+            CHECK_FALSE(e.find("what")->as_string().empty());
+        }
+        return out;
+    };
+
+    for (const auto& c : cases) {
+        INFO(c.name);
+        FakeSource pi = working_pi();
+        c.set(pi);
+        const Report r = collect(pi, test_options());
+        CHECK(paths_of(r) == c.paths);
+        REQUIRE(has(r, "software.original", Severity::kBlocker));
+        const auto f = std::find_if(r.findings.begin(), r.findings.end(),
+                                    [](const Finding& x) { return x.id == "software.original"; });
+        for (const auto& p : c.paths) {
+            CHECK(f->message.find(p) != std::string::npos);
+        }
+        CHECK(f->message.find("docs/original-software.md") != std::string::npos);
+        CHECK_FALSE(r.radio_can_run());
+    }
+
+    // All together, in a fixed order; nothing is removed.
+    FakeSource pi = working_pi();
+    for (const auto& c : cases) {
+        c.set(pi);
+    }
+    const auto before = pi.files;
+    const Report r = collect(pi, test_options());
+    CHECK(paths_of(r) == std::vector<std::string>{"/sys/class/radioberry", old_sdr, sdr, extra,
+                                                  dtbo, old_dtbo, unit, "/etc/init.d/radioberryd",
+                                                  "/usr/local/bin/radioberry",
+                                                  "/usr/local/include/radioberry_ioctl.h"});
+    CHECK(pi.files == before);
+}
+
+TEST_CASE("this project's own files are not taken for the original software", "[collect]") {
+    FakeSource pi = working_pi();
+    const std::string k = "6.18.60+rpt-rpi-2712";
+    // Its own module, described as its own; a local unit of its own; its
+    // overlay; a module whose description cannot be read.
+    pi.files["/lib/modules/" + k + "/modules.dep"] +=
+        "updates/dkms/radioberry.ko.xz:\nextra/radioberry.ko:\n";
+    pi.commands[{"modinfo", "-F", "description",
+                 "/lib/modules/" + k + "/updates/dkms/radioberry.ko.xz"}] = {
+        0, "RadioBerry 2.x SDR on the Raspberry Pi 5 (RP1 PIO) and Pi 4\n"};
+    pi.commands[{"modinfo", "-F", "description", "/lib/modules/" + k + "/extra/radioberry.ko"}] = {
+        1, ""};
+    pi.files["/etc/systemd/system/radioberry.service"] =
+        "[Service]\nExecStart=/usr/sbin/radioberryd\n";
+    pi.files["/boot/firmware/overlays/radioberry.dtbo"] = "sdr,radioberry";
+    pi.dirs.insert("/sys/class/misc/radioberry");
+    const Report r = collect(pi, test_options());
+    CHECK(r.root.at("software.original")->items().empty());
+    CHECK_FALSE(has_id(r, "software.original"));
+    CHECK(r.radio_can_run());
 }
 
 TEST_CASE("the original project's SoapySDR module is reported", "[collect]") {
@@ -217,7 +338,14 @@ TEST_CASE("driver-reported identity: CL016, odd values, mismatch", "[collect]") 
     CHECK(str(r, "fpga.type") == "10CL016");
     CHECK(r.root.at("fpga.gateware.receivers")->is_null());
     CHECK(r.root.at("fpga.gateware.transmitters")->is_null());
-    // The installed image is for a CL025.
+    // On a 10CL016 the driver loads the 10CL016 image, and that is checked.
+    CHECK(str(r, "firmware.path") == "/lib/firmware/radioberry-rpi5-pio-cl016.rbf");
+    CHECK(str(r, "firmware.fpga") == "10CL016");
+    CHECK(r.root.at("firmware.cl016") == nullptr);
+    CHECK_FALSE(has_id(r, "firmware.fpga"));
+    // A 10CL025 image in its place is the wrong one.
+    pi.files["/lib/firmware/radioberry-rpi5-pio-cl016.rbf"] = kPi5Image;
+    r = collect(pi, test_options());
     CHECK(has(r, "firmware.fpga", Severity::kBlocker));
 
     pi.files["/sys/bus/spi/devices/spi0.0/fpga_type"] = "unknown\n";
@@ -248,13 +376,49 @@ TEST_CASE("identify on a Pi 4 tries the Pi 4 image", "[collect]") {
     CHECK(str(r, "firmware.path") == "/lib/firmware/radioberry-rpi4-i2s.rbf");
 }
 
-TEST_CASE("identify reports when the board's image does not configure the FPGA", "[collect]") {
+TEST_CASE("identify reports when none of the board's images configures the FPGA", "[collect]") {
     FakeSource pi = development_pi();
     pi.configure = nullptr;
     const Report r = collect(pi, test_options(true));
-    CHECK(pi.configure_calls == 1);
+    // The 10CL025 image, then the 10CL016 image.
+    CHECK(pi.configure_calls == 2);
+    const auto& attempts = r.root.at("fpga.identify.attempts")->items();
+    REQUIRE(attempts.size() == 2);
+    CHECK(attempts[0].find("fpga")->as_string() == "10CL025");
+    CHECK(attempts[1].find("fpga")->as_string() == "10CL016");
     CHECK(r.root.at("fpga.type")->is_null());
     CHECK(has(r, "fpga.identify", Severity::kBlocker));
+}
+
+TEST_CASE("identify on a 10CL016 board falls back to the 10CL016 image", "[collect]") {
+    FakeSource pi = development_pi();
+    pi.configure = [](std::span<const std::uint8_t> image) {
+        const std::string content(reinterpret_cast<const char*>(image.data()), image.size());
+        return content == kPi5Cl016Image ? ConfigResult{} : ConfigResult{ConfigError::kConfDoneLow};
+    };
+    const Report r = collect(pi, test_options(true));
+    CHECK(pi.configure_calls == 2);
+    CHECK(str(r, "fpga.type") == "10CL016");
+    CHECK(str(r, "fpga.type_source") == "identify");
+    CHECK(r.root.at("fpga.identify.attempts")->items()[1].find("image")->as_string() ==
+          "/srv/gateware/rpi5-pio/CL016/radioberry-rpi5-pio-cl016.rbf");
+    // The driver will load the 10CL016 image: that is the one checked.
+    CHECK(str(r, "firmware.path") == "/lib/firmware/radioberry-rpi5-pio-cl016.rbf");
+    CHECK(has(r, "firmware.missing", Severity::kBlocker));
+}
+
+TEST_CASE("a missing 10CL016 image is a warning on a 10CL025 board", "[collect]") {
+    FakeSource pi = working_pi();
+    Report r = collect(pi, test_options());
+    CHECK(str(r, "firmware.cl016.path") == "/lib/firmware/radioberry-rpi5-pio-cl016.rbf");
+    CHECK(flag(r, "firmware.cl016.present"));
+    CHECK_FALSE(has_id(r, "firmware.cl016"));
+
+    pi.files.erase("/lib/firmware/radioberry-rpi5-pio-cl016.rbf");
+    r = collect(pi, test_options());
+    CHECK_FALSE(flag(r, "firmware.cl016.present"));
+    CHECK(has(r, "firmware.cl016", Severity::kWarning));
+    CHECK(r.radio_can_run());
 }
 
 TEST_CASE("on another board there is no image to identify with or to check", "[collect]") {
@@ -303,7 +467,8 @@ TEST_CASE("identify deduplicates identical images", "[collect]") {
     pi.files["/srv/gateware/copy.rbf"] = kPi5Image;
     pi.configure = nullptr;
     collect(pi, test_options(true));
-    CHECK(pi.configure_calls == 1);
+    // Three copies of the 10CL025 image tried once, then the 10CL016 image.
+    CHECK(pi.configure_calls == 2);
 }
 
 TEST_CASE("an original RadioBerry image in the driver's place is unusable", "[collect]") {
