@@ -33,6 +33,12 @@ item is removed from here and recorded at the top of
      `tools/ci-pi.sh` on a 16 GB cluster Pi at b9a53ce: all checks
      passed (release 403 of 403, ASan/UBSan 399 of 399, coverage 390 of
      390 with lines 100% of 5651, simulations pass). Branch pushed.
+  2. Waiting: a user's 10CL016 Pi 4 runs the branch; the owner holds
+     the tag until that board's dmesg shows "AD9866 register 0x04 is
+     0x36" (owner, 2026-12-13). The user also checks after an overnight
+     cold boot (`rbcat --rate 192`, piHPSDR). 32569c6 (rbprobe header
+     fix, from that user's report) came after the gated commit: run the
+     release lane on the commit to be tagged before tagging.
   3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
   4. Pi 4 gate (clean-down, README install, rbprobe, FT8 RX), the
      11-kernel matrix, and the owed AD9866 module check (dmesg shows
@@ -51,6 +57,9 @@ item is removed from here and recorded at the top of
 
 ## Standing decisions
 
+- 0.8.1 is tagged only after a 10CL016 board's boot log shows the
+  AD9866 check reading 0x36 (owner, 2026-12-13): the check has never
+  run on hardware, and our Pi 4 is off.
 - The driver checks AD9866 register 0x04 after every gateware load and
   repairs it (restart, then reload) rather than reloading blindly on
   every cold boot (owner, 2026-12-13): costs nothing on a healthy board
