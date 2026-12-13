@@ -35,8 +35,9 @@ item is removed from here and recorded at the top of
      390 with lines 100% of 5651, simulations pass). Branch pushed.
   2. Done: a user's 10CL016 board on a Pi 4 running the branch logs
      "AD9866 register 0x04 is 0x36", and rbprobe no longer reports this
-     project's own header (owner's condition for the tag met). The user
-     still reports an overnight cold boot (`rbcat --rate 192`, piHPSDR).
+     project's own header. The tag waits for the same user's report
+     after an overnight cold boot (dmesg AD9866 line, `rbcat --rate 192`,
+     piHPSDR at 384k), expected 2026-12-14 (owner).
   3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
   4. Our Pi 4 gate (clean-down, README install, rbprobe, FT8 RX) and the
      11-kernel matrix: the Pi 4 is off and the owner cannot power it
@@ -55,9 +56,9 @@ item is removed from here and recorded at the top of
 
 ## Standing decisions
 
-- 0.8.1 is tagged only after a 10CL016 board's boot log shows the
-  AD9866 check reading 0x36 (owner, 2026-12-13): the check has never
-  run on hardware, and our Pi 4 is off.
+- 0.8.1 is tagged only after the 10CL016 user's overnight cold-boot
+  report (owner, 2026-12-13): the half-rate fault shows only after a
+  long power-off, and our Pi 4 is off.
 - The driver checks AD9866 register 0x04 after every gateware load and
   repairs it (restart, then reload) rather than reloading blindly on
   every cold boot (owner, 2026-12-13): costs nothing on a healthy board
