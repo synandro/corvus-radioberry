@@ -24,6 +24,10 @@ Gateware unchanged from 0.8.0.
 - Documentation and the installed config: `frequency_ppm: 22.9` is one
   board's figure; every board needs its own
   ([Frequency calibration](docs/calibration.md)).
+- `rbprobe` and the package install no longer report this project's own
+  `/usr/local/include/radioberry_ioctl.h`, placed there by a source
+  install, as the original software's; the original's header lacks
+  `RADIOBERRY_ABI_VERSION`.
 - Documentation checked against the code throughout.
 - Tests: timing races that could fail a correct build closed; each test
   now waits for the state it checks.

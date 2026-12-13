@@ -195,7 +195,10 @@ TEST_CASE("the original RadioBerry software is reported from each of its files",
          [](FakeSource& s) { s.files["/usr/local/bin/radioberry"] = ""; },
          {"/usr/local/bin/radioberry"}},
         {"header",
-         [](FakeSource& s) { s.files["/usr/local/include/radioberry_ioctl.h"] = ""; },
+         [](FakeSource& s) {
+             s.files["/usr/local/include/radioberry_ioctl.h"] =
+                 "#define RADIOBERRY_IOC_MAGIC 'R'\n";
+         },
          {"/usr/local/include/radioberry_ioctl.h"}},
     };
 
@@ -254,6 +257,8 @@ TEST_CASE("this project's own files are not taken for the original software", "[
         "[Service]\nExecStart=/usr/sbin/radioberryd\n";
     pi.files["/boot/firmware/overlays/radioberry.dtbo"] = "sdr,radioberry";
     pi.dirs.insert("/sys/class/misc/radioberry");
+    // Its header, as a source install (cmake --install) places it.
+    pi.files["/usr/local/include/radioberry_ioctl.h"] = "#define RADIOBERRY_ABI_VERSION 7u\n";
     const Report r = collect(pi, test_options());
     CHECK(r.root.at("software.original")->items().empty());
     CHECK_FALSE(has_id(r, "software.original"));
