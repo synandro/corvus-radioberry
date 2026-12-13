@@ -29,9 +29,10 @@ item is removed from here and recorded at the top of
   "prep a release"): driver-only point release, gateware unchanged.
   Done: version 0.8.1 in the driver and LLMS.yaml, CHANGELOG section;
   merged branches deleted locally and on GitHub. Next, in order:
-  1. GitHub CI green on develop 7399dc2 (being watched).
-  2. Full `tools/ci-pi.sh --remote` on a 16 GB cluster Pi (all cores;
-     the cluster is busy, queued).
+  1. Done: GitHub CI and CodeQL green on develop 7399dc2; full
+     `tools/ci-pi.sh` on a 16 GB cluster Pi at b9a53ce: all checks
+     passed (release 403 of 403, ASan/UBSan 399 of 399, coverage 390 of
+     390 with lines 100% of 5651, simulations pass). Branch pushed.
   3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
   4. Pi 4 gate (clean-down, README install, rbprobe, FT8 RX), the
      11-kernel matrix, and the owed AD9866 module check (dmesg shows
