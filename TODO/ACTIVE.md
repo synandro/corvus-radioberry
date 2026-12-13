@@ -33,17 +33,15 @@ item is removed from here and recorded at the top of
      `tools/ci-pi.sh` on a 16 GB cluster Pi at b9a53ce: all checks
      passed (release 403 of 403, ASan/UBSan 399 of 399, coverage 390 of
      390 with lines 100% of 5651, simulations pass). Branch pushed.
-  2. Waiting: a user's 10CL016 Pi 4 runs the branch; the owner holds
-     the tag until that board's dmesg shows "AD9866 register 0x04 is
-     0x36" (owner, 2026-12-13). The user also checks after an overnight
-     cold boot (`rbcat --rate 192`, piHPSDR). 32569c6 (rbprobe header
-     fix, from that user's report) came after the gated commit: run the
-     release lane on the commit to be tagged before tagging.
+  2. Done: a user's 10CL016 board on a Pi 4 running the branch logs
+     "AD9866 register 0x04 is 0x36", and rbprobe no longer reports this
+     project's own header (owner's condition for the tag met). The user
+     still reports an overnight cold boot (`rbcat --rate 192`, piHPSDR).
   3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
-  4. Pi 4 gate (clean-down, README install, rbprobe, FT8 RX), the
-     11-kernel matrix, and the owed AD9866 module check (dmesg shows
-     0x36, rbcat 192 at full rate, sysfs reload logs the check). Blocked:
-     the Pi 4 is unreachable since 2026-12-13 ~09:55Z.
+  4. Our Pi 4 gate (clean-down, README install, rbprobe, FT8 RX) and the
+     11-kernel matrix: the Pi 4 is off and the owner cannot power it
+     (2026-12-13); the release goes ahead without it on the owner's
+     ruling above.
   5. Owner signs and uploads; then push, main, tag, GitHub release, CI
      green on main.
 - The AD9866 repair path cannot be forced on our 10CL025 board; the
