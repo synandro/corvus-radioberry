@@ -33,11 +33,17 @@ item is removed from here and recorded at the top of
      `tools/ci-pi.sh` on a 16 GB cluster Pi at b9a53ce: all checks
      passed (release 403 of 403, ASan/UBSan 399 of 399, coverage 390 of
      390 with lines 100% of 5651, simulations pass). Branch pushed.
-  2. Done: a user's 10CL016 board on a Pi 4 running the branch logs
-     "AD9866 register 0x04 is 0x36", and rbprobe no longer reports this
-     project's own header. The tag waits for the same user's report
-     after an overnight cold boot (dmesg AD9866 line, `rbcat --rate 192`,
-     piHPSDR at 384k), expected 2026-12-14 (owner).
+  2. HELD (owner: no 0.8.1 unless it reliably fixes the fault). The
+     user's overnight cold boot on the branch: AD9866 0x04 read 0xff
+     first, after the restart and after the reload; clock not 76.8 MHz,
+     piHPSDR broken. Warm boot reads 0x36. Hypothesis (unverified): the
+     AD9866 does not answer its serial port for a time after a long
+     power-off. Next: the user reloads via sysfs at ~1, 2, 5 minutes
+     after a faulty cold boot (does time alone cure it?); compare our
+     AD9866 start-up (rbv_adseq.sv) with the original's (ad9866.v).
+     Reply drafted for the owner (not sent). Open: does piHPSDR 384k run
+     clean on a warm boot; does the client's rate replace the start-up
+     rate (check the code).
   3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
   4. Our Pi 4 gate (clean-down, README install, rbprobe, FT8 RX) and the
      11-kernel matrix: the Pi 4 is off and the owner cannot power it
