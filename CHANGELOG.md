@@ -3,7 +3,9 @@
 Changes per released version, newest first. Versions are git tags; the
 packages carry the same number.
 
-## Unreleased
+## 0.8.1 - 2026-12-13
+
+Gateware unchanged from 0.8.0.
 
 - Driver: after each gateware load it reads back AD9866 register 0x04,
   which sets the radio's 76.8 MHz clock, logs it, and repairs a wrong
@@ -22,6 +24,9 @@ packages carry the same number.
 - Documentation and the installed config: `frequency_ppm: 22.9` is one
   board's figure; every board needs its own
   ([Frequency calibration](docs/calibration.md)).
+- Documentation checked against the code throughout.
+- Tests: timing races that could fail a correct build closed; each test
+  now waits for the state it checks.
 
 ## 0.8.0 - 2026-11-30
 

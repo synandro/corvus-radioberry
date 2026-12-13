@@ -62,8 +62,8 @@
 #include "rb_frame.h"
 #include "rb_pio.h"
 
-#define RB_DRIVER_VERSION ((0u << 16) | (8u << 8) | 0u)
-#define RB_DRIVER_VERSION_STRING "0.8.0"
+#define RB_DRIVER_VERSION ((0u << 16) | (8u << 8) | 1u)
+#define RB_DRIVER_VERSION_STRING "0.8.1"
 
 #define RB_DMA_SLOTS 4
 #define RB_TX_DRAIN_TRIES 2000 /* FIFO clears at 100-200 us, up to 0.4 s */

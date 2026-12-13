@@ -25,11 +25,11 @@ project:
     as ordinary Debian packages, with no kernel patches.
   kind: platform
   status: beta
-  version: "0.8.0"
+  version: "0.8.1"
   license: GPL-2.0-or-later
   repository: https://github.com/tomdionysus/corvus-radioberry
   manifest: https://raw.githubusercontent.com/tomdionysus/corvus-radioberry/HEAD/LLMS.yaml
-  checked_against: "0.8.0"
+  checked_against: "0.8.1"
   intent:
     non_goals:
       - The radio does not appear as a sound card.
