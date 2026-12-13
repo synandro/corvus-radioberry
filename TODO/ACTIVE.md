@@ -25,46 +25,37 @@ item is removed from here and recorded at the top of
 
 ## Resume here
 
-- Release 0.8.1 in progress on `item/release-0.8.1` (owner, 2026-12-13:
-  "prep a release"): driver-only point release, gateware unchanged.
-  Done: version 0.8.1 in the driver and LLMS.yaml, CHANGELOG section;
-  merged branches deleted locally and on GitHub. Next, in order:
-  1. Done: GitHub CI and CodeQL green on develop 7399dc2; full
-     `tools/ci-pi.sh` on a 16 GB cluster Pi at b9a53ce: all checks
-     passed (release 403 of 403, ASan/UBSan 399 of 399, coverage 390 of
-     390 with lines 100% of 5651, simulations pass). Branch pushed.
-  2. HELD (owner: no 0.8.1 unless it reliably fixes the fault). The
-     user's overnight cold boot on the branch: AD9866 0x04 read 0xff
-     first, after the restart and after the reload; clock not 76.8 MHz,
-     piHPSDR broken. Warm boot reads 0x36. Hypothesis (unverified): the
-     AD9866 does not answer its serial port for a time after a long
-     power-off. Next: the user reloads via sysfs at ~1, 2, 5 minutes
-     after a faulty cold boot (does time alone cure it?); compare our
-     AD9866 start-up (rbv_adseq.sv) with the original's (ad9866.v).
-     Reply drafted for the owner (not sent). Open: does piHPSDR 384k run
-     clean on a warm boot; does the client's rate replace the start-up
-     rate (check the code).
-  3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
-  4. Our Pi 4 gate (clean-down, README install, rbprobe, FT8 RX) and the
-     11-kernel matrix: the Pi 4 is off and the owner cannot power it
-     (2026-12-13); the release goes ahead without it on the owner's
-     ruling above.
-  5. Owner signs and uploads; then push, main, tag, GitHub release, CI
-     green on main.
-- The AD9866 repair path cannot be forced on our 10CL025 board; the
-  user's next boot log confirms or rules out the lost-write cause.
+- 0.8.1 PARKED on `item/release-0.8.1` (owner, 2026-12-13; on both
+  remotes, nothing merged, no tag). It holds fixes only: version 0.8.1 in
+  the driver and LLMS.yaml, CHANGELOG section, rbprobe and the install no
+  longer report this project's own header. Its full `tools/ci-pi.sh` at
+  b9a53ce passed (release 403 of 403, ASan/UBSan 399 of 399, coverage
+  390 of 390 with lines 100% of 5651, simulations pass). Its reason, the
+  10CL016 user's cold-boot fault, is that user's hardware (owner): the
+  AD9866 read 0xff before and after the driver's restart and reload.
+  Reply to the user drafted in chat for the owner (not sent).
+- Open with the owner: whether 0.8.1 goes out under the patch rule
+  (bug fixes to software in users' hands, gathered into one patch); a
+  yes goes through the coordinator session.
 - Left: the protoprobe rate-tolerance tests (the feeder catches up).
 - Waiting on the owner: power the Pi 4 back on; the reply to the user
-  asking about a 100 Hz offset (drafted); whether to send the user a
-  build before the release.
+  asking about a 100 Hz offset (drafted).
 - Waiting on the board owner: the stage 0 bench session of the
   predistortion plan.
 
 ## Standing decisions
 
-- 0.8.1 is tagged only after the 10CL016 user's overnight cold-boot
-  report (owner, 2026-12-13): the half-rate fault shows only after a
-  long power-off, and our Pi 4 is off.
+- A release only for new functionality or a need, or one patch gathering
+  bug fixes for software already in users' hands, never one per bug; no
+  tag, bump or staging without the owner's yes (owner, 2026-12-13).
+- The 10CL016 user's cold-boot 0xff from AD9866 register 0x04 is that
+  board's hardware (owner, 2026-12-13): the AD9866 never returns 0xff
+  there in normal operation, it ignored two resets, and no other install
+  shows it. No software fix is pursued.
+- One package for both FPGAs (owner, 2026-12-13): the board offers no
+  readable FPGA type, so the driver infers it from which image loads.
+- Every branch, tag and deletion goes to both remotes, GitHub and the
+  forge (owner, 2026-12-13).
 - The driver checks AD9866 register 0x04 after every gateware load and
   repairs it (restart, then reload) rather than reloading blindly on
   every cold boot (owner, 2026-12-13): costs nothing on a healthy board
