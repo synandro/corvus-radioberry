@@ -25,32 +25,26 @@ item is removed from here and recorded at the top of
 
 ## Resume here
 
-- Driver AD9866 clock check merged to develop without a Pi 4 run (owner,
-  2026-12-13; the Pi 4 was unreachable). Background: a user's 10CL016
-  board on a Pi 4 gave 95998 frames/s (half) and -98.4 dBFS from
-  `rbcat --rate 192` after a cold boot, 192010 and -74.3 after a soft
-  reboot; the hypothesis is a lost write of AD9866 0x04 = 0x36. Owed:
-  on the Pi 4, insmod the module, dmesg shows 0x36, rbcat 192 at full
-  rate, sysfs reload logs the check; restore the packaged module. The
-  repair path cannot be forced on our 10CL025 board; the user's next
-  boot log confirms or rules out the cause.
-- CI reliability and the docs rationalisation (owner, 2026-12-13) are
-  squashed into develop; owed: GitHub CI green on develop. The test
-  fixes: run rides on the last register sent (soapy "receive streams"),
-  eight timing races found by reading, and the idle-wake test, whose
-  General packet could wake the main thread before the Protocol 2 wake
-  (daemon.cpp's wake line uncovered on 1ffdc4b). Coverage build with
-  SoapySDR on, on a cluster Pi: 390 tests pass, lines 100%, format ok.
-  Left: the protoprobe rate-tolerance tests (the feeder catches up).
-  Docs: every doc and LLMS.yaml checked against the code; rpi5-pio.qsf
-  says SEED 3 as provenance does, and a Quartus build of it reproduces
-  the committed image byte for byte.
-- Next: any section 2 measurement that the Raspberry Pi 4 can make.
-- Waiting on the owner: the reply to the user asking about a 100 Hz offset
-  (drafted: frequency_ppm 0 first; the original software had no
-  correction of its own, only the client's).
-- Waiting on the owner: whether to send the user the build, or wait for a
-  release; his next boot log shows the 0x04 value either way.
+- Release 0.8.1 in progress on `item/release-0.8.1` (owner, 2026-12-13:
+  "prep a release"): driver-only point release, gateware unchanged.
+  Done: version 0.8.1 in the driver and LLMS.yaml, CHANGELOG section;
+  merged branches deleted locally and on GitHub. Next, in order:
+  1. GitHub CI green on develop 7399dc2 (being watched).
+  2. Full `tools/ci-pi.sh --remote` on a 16 GB cluster Pi (all cores;
+     the cluster is busy, queued).
+  3. Squash into develop, local tag v0.8.1, debs from the tag, test repo.
+  4. Pi 4 gate (clean-down, README install, rbprobe, FT8 RX), the
+     11-kernel matrix, and the owed AD9866 module check (dmesg shows
+     0x36, rbcat 192 at full rate, sysfs reload logs the check). Blocked:
+     the Pi 4 is unreachable since 2026-12-13 ~09:55Z.
+  5. Owner signs and uploads; then push, main, tag, GitHub release, CI
+     green on main.
+- The AD9866 repair path cannot be forced on our 10CL025 board; the
+  user's next boot log confirms or rules out the lost-write cause.
+- Left: the protoprobe rate-tolerance tests (the feeder catches up).
+- Waiting on the owner: power the Pi 4 back on; the reply to the user
+  asking about a 100 Hz offset (drafted); whether to send the user a
+  build before the release.
 - Waiting on the board owner: the stage 0 bench session of the
   predistortion plan.
 

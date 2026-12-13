@@ -3,6 +3,16 @@
 Newest first. Each entry gives the date, what was done, its acceptance
 result, and where it lives.
 
+- 2026-12-13: Tests: timing races that could fail a correct build
+  closed (run rides on the last register sent; eight races found by
+  reading; the idle-wake test). Acceptance: coverage build with SoapySDR
+  on, on a cluster Pi, 390 of 390 pass, lines 100%, format ok. Docs and
+  LLMS.yaml checked against the code; a Quartus build of rpi5-pio.qsf
+  (SEED 3) reproduces the committed image byte for byte. develop
+  `f2f68a3`, `7399dc2`.
+- 2026-12-13: Driver reads back AD9866 0x04 after each load and repairs
+  it. Acceptance: unit tests pass, checkpatch clean, module builds W=1;
+  not yet run on the Pi 4 (owed in the 0.8.1 gate). develop `60f0c5d`.
 - 2026-12-12: Version string from the newest release tag in the history
   (`tools/version.sh`), used by CMake and the package build; a source
   build of 0.8.0 from `main` had reported `v0.6.1-9-ge25e1e4`.
