@@ -88,9 +88,15 @@ if [ "$1" = configure ]; then
     if grep -qs /etc/init.d/radioberryd /etc/systemd/system/radioberry.service; then
         original="$original /etc/systemd/system/radioberry.service"
     fi
-    for f in /etc/init.d/radioberryd /usr/local/bin/radioberry /usr/local/include/radioberry_ioctl.h; do
+    for f in /etc/init.d/radioberryd /usr/local/bin/radioberry; do
         [ -e "$f" ] && original="$original $f"
     done
+    # A source install of this project puts its own header at the same path;
+    # only this project's defines RADIOBERRY_ABI_VERSION.
+    f=/usr/local/include/radioberry_ioctl.h
+    if [ -e "$f" ] && ! grep -qs RADIOBERRY_ABI_VERSION "$f"; then
+        original="$original $f"
+    fi
     if [ -n "$original" ]; then
         echo "radioberry: the original RadioBerry software is installed:$original." \
             "Remove it as docs/original-software.md describes" \

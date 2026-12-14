@@ -3,9 +3,26 @@
 Newest first. Each entry gives the date, what was done, its acceptance
 result, and where it lives.
 
-- 2026-12-11: The 10CL016 images tested on hardware: the board owner
-  reports receive and transmit working on a 10CL016 board on a Raspberry
-  Pi 4 and on a 5. Documents and the package description updated. Record:
+- 2026-12-13: Tests: timing races that could fail a correct build
+  closed (run rides on the last register sent; eight races found by
+  reading; the idle-wake test). Acceptance: coverage build with SoapySDR
+  on, on a cluster Pi, 390 of 390 pass, lines 100%, format ok. Docs and
+  LLMS.yaml checked against the code; a Quartus build of rpi5-pio.qsf
+  (SEED 3) reproduces the committed image byte for byte. develop
+  `f2f68a3`, `7399dc2`.
+- 2026-12-13: Driver reads back AD9866 0x04 after each load and repairs
+  it. Acceptance: unit tests pass, checkpatch clean, module builds W=1;
+  not yet run on the Pi 4 (owed in the 0.8.1 gate). develop `60f0c5d`.
+- 2026-12-12: Version string from the newest release tag in the history
+  (`tools/version.sh`), used by CMake and the package build; a source
+  build of 0.8.0 from `main` had reported `v0.6.1-9-ge25e1e4`.
+  Acceptance: `tools/check-version.sh` (in `ci-pi.sh`) 7 of 7 on a build
+  Pi, and 3 of 7 failing against plain `git describe`, the merge case
+  among them; CMake embedded the right string. The docs and the
+  installed config say every board needs its own `frequency_ppm`.
+- 2026-12-11: The 10CL016 images reported working by users (three, to
+  the board owner): receive and transmit on 10CL016 boards on a Raspberry
+  Pi 4 and on a 5. This project has no 10CL016 board. Documents and the package description updated. Record:
   [gateware/docs/cl016.md](../gateware/docs/cl016.md).
 - 2026-12-11: [`LLMS.yaml`](../LLMS.yaml), a map of the project for people
   and AI agents, linked from the README. Acceptance: passes the format's

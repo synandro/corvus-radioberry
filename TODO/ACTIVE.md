@@ -13,32 +13,98 @@ item is removed from here and recorded at the top of
   their own registers and the driver translates clients' Hermes-Lite 2
   commands; one image per board (`rpi5-pio`, `rpi4-i2s`) for each FPGA,
   the driver loading the 10CL025 image and falling back to the 10CL016
-  image; all four receive and transmit on hardware; the optional SoapySDR module;
+  image; the 10CL025 images receive and transmit on hardware, and users report the same for the 10CL016 images (no 10CL016 board here); the optional SoapySDR module;
   DKMS skips kernels older than 6.12, and the install says when no driver
   was built for the running kernel.
 - Planned, not started: transmit predistortion in the gateware
   ([2026-11-20-dpd.md](2026-11-20-dpd.md)). Its first stage is a bench
   measurement with the board owner; nothing else starts before it.
-- Hardware at hand: one radio Pi, the Raspberry Pi 4. The Raspberry Pi 5
-  test machine is no longer available, so items that need one wait for
-  another.
+- Hardware at hand: no radio Pi of the project's own; the Raspberry Pi 4
+  and the Raspberry Pi 5 test machine are gone. The board owner fits the
+  board to a build-cluster Raspberry Pi 5 for a check when offered.
 
 ## Resume here
 
-- In progress: nothing.
-- Next: any section 2 measurement that the Raspberry Pi 4 can make.
+- IN PROGRESS: 0.8.1 on `item/release-0.8.1` (owner, 2026-12-14). Its
+  feature: when AD9866 register 0x04 is still wrong after the driver's
+  restart and reload, the driver retries in the background (a reload
+  every 15 s while /dev/radioberry is closed, up to 10 minutes), logging
+  how long it took; open() waits meanwhile (radioberryd opens at start
+  and exits on failure, so refusing would hit systemd's restart limit).
+  Done: the code, its decision logic `rb_ad_retry_next()` unit-tested
+  (driver_tests 44 cases pass), docs and CHANGELOG, checkpatch clean,
+  W=1 and sparse module build clean. Hardware check done on a cluster
+  Pi 5 (2026-12-14, one run each): healthy board 0x36 at once, no retry,
+  rbcat clean at 192k and 384k; a test build reading 0xff for the first
+  five reads retried and passed "after 50 s (3 reloads)", a waiting rbcat
+  opened after 56 s and streamed clean; SIGTERM ends a waiting open in
+  13 ms; rmmod between retries 55 ms, no warnings; FT8 decoded on 20 m.
+  Up as PR #3 into main (carries develop's unreleased commits too);
+  GitHub checks on it pass. Owner said release (2026-12-14 ~18:30Z).
+  Next, in order: full `tools/ci-pi.sh` on neptune at the PR head; merge
+  PR #3 (merge commit); tag v0.8.1 on main; packages from the tag on a
+  cluster Pi into the apt incoming folder; the owner signs and uploads;
+  `gh release create` with the debs; CI green on main; develop brought
+  level with main.
+- History rewritten (owner, 2026-12-14): every commit and tag now Tom
+  Cully with the tomcully.com address, force-pushed to both remotes; old
+  history in build/before-author-fix.bundle, id map in
+  build/author-fix-commit-map. Old clones must reset onto the new
+  history.
+- The 10CL016 user's board: after a cold start the AD9866 answered a
+  sysfs reload at 147 s, not at 8 s; 384k then ran clean (the earlier
+  stutter was this fault). The user runs a wait-and-reload script as a
+  `radioberry.service` drop-in (given by email, not in the repository)
+  and is collecting cold-start logs. Hypothesis (unverified): the AD9866
+  is held in reset or its digital side unpowered, since the FPGA's clock
+  (the AD9866's CLKOUT1) runs while its serial port reads 0xff. Public
+  reports tie such faults to third-party board builds, one on a 10CL025.
+  Open questions for the user (owner sends): seller, colour, layer
+  count, rbprobe straight after a faulty cold start, a photo.
+- Left: the protoprobe rate-tolerance tests (the feeder catches up).
+- Waiting on the owner: the reply to the user asking about a 100 Hz
+  offset (drafted).
 - Waiting on the board owner: the stage 0 bench session of the
   predistortion plan.
 
 ## Standing decisions
 
+- A release only for new functionality or a need, or one patch gathering
+  bug fixes for software already in users' hands, never one per bug; no
+  tag, bump or staging without the owner's yes (owner, 2026-12-13).
+- The 10CL016 user's cold-boot 0xff from AD9866 register 0x04 is that
+  board's hardware (owner, 2026-12-13): the AD9866 never returns 0xff
+  there in normal operation, it ignored two resets, and no other install
+  shows it.
+- The driver works around such slow boards itself (owner, 2026-12-14,
+  superseding "no software fix" and the 0.8.1 park): a background retry,
+  on by default with no setting, because it costs nothing on a healthy
+  board (the first read passes and no retry starts) and a setting off by
+  default would hide it from the users who need it. In the driver, not
+  the daemon: the daemon runs unprivileged and the reload refuses while
+  the device is open. This is 0.8.1.
+- 0.8.1's gates (owner, 2026-12-14): the cluster Pi 5 hardware check
+  stands as the hardware gate (no Pi 4 exists, no install gate); kernels:
+  the running 6.12 kernel only, not the 11-kernel matrix, since the
+  matrix would take a shared node through 11 reboots; the PR merges after
+  full CI passes.
+- A release goes up as a pull request (owner, 2026-12-14); feature
+  branches still squash into develop as before. 0.8.1 is PR #3.
+- One package for both FPGAs (owner, 2026-12-13): the board offers no
+  readable FPGA type, so the driver infers it from which image loads.
+- Every branch, tag and deletion goes to both remotes, GitHub and the
+  forge (owner, 2026-12-13).
+- The driver checks AD9866 register 0x04 after every gateware load and
+  repairs it (restart, then reload) rather than reloading blindly on
+  every cold boot (owner, 2026-12-13): costs nothing on a healthy board
+  and its log line confirms or rules out the cause.
+
 - C++20 throughout; C only in the kernel module and the ABI header.
 - Unit tests on every component with 100% line coverage, enforced by the
   coverage build; kernel module logic compiled into a userspace test
   binary. Catch2 v3, gcov with lcov reports, ASan and UBSan test builds.
-- Testing effort: each test once; a repeat needs a reason (a flaky test,
-  odd behaviour). ASan, TSan and the full CI run for releases, not for
-  every commit.
+- Testing effort: each test once; a repeat needs a stated reason. ASan,
+  TSan and the full CI run for releases, not for every commit.
 - Dependencies from Debian trixie packages only: catch2, libyaml-cpp-dev,
   nlohmann-json3-dev, libspdlog-dev, libliquid-dev, libgpiod-dev,
   libi2c-dev, libsystemd-dev.
@@ -68,7 +134,8 @@ item is removed from here and recorded at the top of
   the driver loads the 10CL025 image and falls back to the 10CL016 image
   when the FPGA rejects it. The
   CL016 ships with its AD9866 TX timing miss documented (board owner,
-  2026-11-08).
+  2026-11-08). The project has no 10CL016 board: its results are users'
+  reports, and the docs say so (board owner, 2026-12-12).
 - The daemon assumes nothing about the image: gateware details (FIFO
   sizes, latencies) belong to the gateware and the driver.
 - No transmit test without the board owner's explicit permission for that
@@ -106,8 +173,21 @@ item is removed from here and recorded at the top of
 - Code style: clang-format 19, Google base, 4-space indent, 100 columns;
   `-Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`. The kernel
   module and ABI header use kernel style and are not clang-formatted.
-- Version string from `git describe`, embedded at configure time; the
-  driver's version string follows the release.
+- Version string from `tools/version.sh` (the newest release tag in the
+  history, as `git describe` writes it), embedded at configure time and
+  used by the package build; plain `git describe` named an older release
+  on `main` after merges (a source build of 0.8.0 reported
+  `v0.6.1-9-ge25e1e4`). The driver's version string follows the release.
+- Installed `frequency_ppm: 22.9` stays the default (board owner,
+  2026-12-12); it is one board's figure, so the docs say every board must
+  be calibrated.
+- CI must pass reliably (owner, 2026-12-13): a flaky failure is a bug,
+  found by reading and fixed, never retried.
+- Tests run once. A race or timing fault is found by reading the code and
+  shown by a test that forces it (fails without the fix, passes with it);
+  where it cannot be forced, the missing seam is the work. Rerunning a
+  suite many times to catch a failure is not accepted (board owner,
+  2026-12-11).
 
 ## 2. Gateware (`gateware/`, `driver/`)
 
@@ -223,10 +303,10 @@ item is removed from here and recorded at the top of
 
 - [ ] One SoapySDR module test failed once (1 of 45 cases, 1 assertion)
       in a run on a build Pi under another session's -j4 load,
-      2026-11-20; which case was not captured. 33 further full runs and
-      100 runs of each new jack keying case passed. Acceptance: the case
-      found (run the suite under load with `--durations yes` and keep the
-      output) and made independent of timing.
+      2026-11-20; which case was not captured. Acceptance: the
+      timing-dependent case found by reading the tests (waits on wall-clock
+      time rather than on an event), and a test that forces the failing
+      order, failing before the fix and passing after it.
 
 ## 8. Hardware validation
 

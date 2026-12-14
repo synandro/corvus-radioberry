@@ -793,8 +793,12 @@ private:
         if (src_.exists("/usr/local/bin/radioberry")) {
             found("/usr/local/bin/radioberry", "its daemon");
         }
-        if (src_.exists("/usr/local/include/radioberry_ioctl.h")) {
-            found("/usr/local/include/radioberry_ioctl.h", "its header");
+        // A source install of this project puts its own header at the same
+        // path; only this project's defines RADIOBERRY_ABI_VERSION.
+        const std::string header = "/usr/local/include/radioberry_ioctl.h";
+        if (src_.exists(header) && src_.read_file(header).value_or("").find(
+                                       "RADIOBERRY_ABI_VERSION") == std::string::npos) {
+            found(header, "its header");
         }
 
         if (!paths.empty()) {

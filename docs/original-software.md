@@ -7,14 +7,18 @@ uses the same names as this one
 both ends up with no `/dev/radioberry`, or with the original daemon
 running against this driver.
 
-`rbprobe` and the install report each of the original's files they find
-(`rbprobe`'s `software.original` blocker); neither removes anything. Remove
-them before installing this software, or after:
+`rbprobe` (its `software.original` blocker) and the package install
+report each of the original's files they find; neither removes anything.
+A source install of this software puts its own `radioberry_ioctl.h` in
+`/usr/local/include`; that one is not reported, and is kept. Remove the
+original's files before installing this software, or after:
 
 ```
 sudo systemctl disable --now radioberry
 sudo rm -f /etc/systemd/system/radioberry.service /etc/init.d/radioberryd \
-    /usr/local/bin/radioberry /usr/local/include/radioberry_ioctl.h
+    /usr/local/bin/radioberry
+grep -qs RADIOBERRY_ABI_VERSION /usr/local/include/radioberry_ioctl.h ||
+    sudo rm -f /usr/local/include/radioberry_ioctl.h
 sudo rm -f /lib/modules/*/kernel/drivers/sdr/radioberry.ko
 sudo depmod
 sudo systemctl daemon-reload
@@ -30,8 +34,10 @@ sudo rm -f /usr/local/lib/SoapySDR/modules*/libSoapyRadioberrySDR.so \
 
 Its overlay (`/boot/firmware/overlays/radioberry.dtbo`) is replaced when
 this software is installed. Its gateware, `/lib/firmware/radioberry.rbf`,
-is not used and can be deleted. Keep `dtoverlay=radioberry` in
-`config.txt` and add `dtparam=i2c_arm=on`.
+does not work with this driver and can be deleted; `rbprobe` recognises
+the original's images by their hash if one is installed under this
+project's image names. Keep `dtoverlay=radioberry` in `config.txt` and
+add `dtparam=i2c_arm=on`.
 
 Then install this software ([Quickstart](quickstart.md)), reboot, and
 check that `rbprobe` exits 0.

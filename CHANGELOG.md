@@ -3,13 +3,37 @@
 Changes per released version, newest first. Versions are git tags; the
 packages carry the same number.
 
-## Unreleased
+## 0.8.1 - 2026-12-14
 
-- The 10CL016 images of 0.8.0, unchanged, receive and transmit on a
-  10CL016 board on a Raspberry Pi 4 and on a 5
-  ([CL016](gateware/docs/cl016.md)). The package description names both
+Gateware unchanged from 0.8.0.
+
+- Driver: after each gateware load it reads back AD9866 register 0x04,
+  which sets the radio's 76.8 MHz clock, logs it, and repairs a wrong
+  value (the AD9866 start-up again, then the gateware again).
+- Driver: boards whose AD9866 ignores its serial port for minutes after a
+  cold start (a user's 10CL016 board read 0xff, then answered a reload at
+  147 s, and received at half the sample rate until then) now work: the
+  driver reloads the gateware every 15 s for up to 10 minutes until the
+  register reads right, and opening `/dev/radioberry` waits meanwhile. A
+  healthy board reads right at once and nothing changes.
+- Users report that the 10CL016 images of 0.8.0, unchanged, receive and
+  transmit on 10CL016 boards on a Raspberry Pi 4 and on a 5; this project
+  has no 10CL016 board to test on ([CL016](gateware/docs/cl016.md)). The package description names both
   FPGAs.
 - [`LLMS.yaml`](LLMS.yaml): a map of the project for people and AI agents.
+- Version string: a build from source counts from the newest release tag
+  in the history (`tools/version.sh`); a build of 0.8.0 from `main`
+  reported `v0.6.1-9-ge25e1e4`. Packages built from a tag were right.
+- Documentation and the installed config: `frequency_ppm: 22.9` is one
+  board's figure; every board needs its own
+  ([Frequency calibration](docs/calibration.md)).
+- `rbprobe` and the package install no longer report this project's own
+  `/usr/local/include/radioberry_ioctl.h`, placed there by a source
+  install, as the original software's; the original's header lacks
+  `RADIOBERRY_ABI_VERSION`.
+- Documentation checked against the code throughout.
+- Tests: timing races that could fail a correct build closed; each test
+  now waits for the state it checks.
 
 ## 0.8.0 - 2026-11-30
 
