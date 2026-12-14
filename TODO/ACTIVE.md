@@ -25,15 +25,19 @@ item is removed from here and recorded at the top of
 
 ## Resume here
 
-- 0.8.1 PARKED on `item/release-0.8.1` (owner, 2026-12-13; on both
-  remotes, nothing merged, no tag). It holds fixes only: version 0.8.1 in
-  the driver and LLMS.yaml, CHANGELOG section, rbprobe and the install no
-  longer report this project's own header. Its full `tools/ci-pi.sh` at
-  b9a53ce passed (release 403 of 403, ASan/UBSan 399 of 399, coverage
-  390 of 390 with lines 100% of 5651, simulations pass). Its reason, the
-  10CL016 user's cold-boot fault, is that user's hardware (owner): the
-  AD9866 read 0xff before and after the driver's restart and reload.
-  Reply to the user drafted in chat for the owner (not sent).
+- IN PROGRESS: 0.8.1 on `item/release-0.8.1` (owner, 2026-12-14). Its
+  feature: when AD9866 register 0x04 is still wrong after the driver's
+  restart and reload, the driver retries in the background (a reload
+  every 15 s while /dev/radioberry is closed, up to 10 minutes), logging
+  how long it took. Next, in order: the retry in `radioberry.c` with its
+  decision logic in `rb_frame.h`; unit tests (answers at once, answers
+  later, never answers); driver docs and CHANGELOG; checkpatch, W=1
+  module build, unit tests on a claimed Pi; the Pi 4 check when it is
+  powered (insmod, dmesg, rbcat 192); full `tools/ci-pi.sh` at the
+  release commit; the owner's yes for tag and staging. The branch
+  already holds version 0.8.1 in the driver and LLMS.yaml, the CHANGELOG
+  section and the header fix; its earlier full CI (b9a53ce) predates the
+  retry.
 - The 10CL016 user's board: after a cold start the AD9866 answered a
   sysfs reload at 147 s, not at 8 s; 384k then ran clean (the earlier
   stutter was this fault). The user runs a wait-and-reload script as a
@@ -58,8 +62,14 @@ item is removed from here and recorded at the top of
 - The 10CL016 user's cold-boot 0xff from AD9866 register 0x04 is that
   board's hardware (owner, 2026-12-13): the AD9866 never returns 0xff
   there in normal operation, it ignored two resets, and no other install
-  shows it. No software fix is pursued; 0.8.1 stays parked under the
-  patch rule too (its fixes are too small for users).
+  shows it.
+- The driver works around such slow boards itself (owner, 2026-12-14,
+  superseding "no software fix" and the 0.8.1 park): a background retry,
+  on by default with no setting, because it costs nothing on a healthy
+  board (the first read passes and no retry starts) and a setting off by
+  default would hide it from the users who need it. In the driver, not
+  the daemon: the daemon runs unprivileged and the reload refuses while
+  the device is open. This is 0.8.1.
 - One package for both FPGAs (owner, 2026-12-13): the board offers no
   readable FPGA type, so the driver infers it from which image loads.
 - Every branch, tag and deletion goes to both remotes, GitHub and the
