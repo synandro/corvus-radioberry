@@ -200,6 +200,36 @@ static inline enum rb_ad_clock_action rb_ad_clock_action(u8 value, unsigned int 
 	return RB_AD_CLOCK_FAIL;
 }
 
+/*
+ * Some boards' AD9866 ignores its serial port for minutes after a cold
+ * start (it read 0xff, then answered a reload at 147 s). When the repairs
+ * above fail, the driver reloads the gateware again every RB_AD_RETRY_MS
+ * in the background, up to RB_AD_RETRY_TRIES times (10 minutes), with
+ * /dev/radioberry's open() waiting meanwhile.
+ */
+#define RB_AD_RETRY_MS 15000u
+#define RB_AD_RETRY_TRIES 40u
+
+enum rb_ad_retry {
+	RB_AD_RETRY_DONE,  /* register 0x04 holds 0x36: open the device */
+	RB_AD_RETRY_AGAIN, /* reload again after RB_AD_RETRY_MS */
+	RB_AD_RETRY_STOP,  /* give up and open the device as it is */
+};
+
+/*
+ * What to do after `tries` background reloads (0 before the first) left
+ * register 0x04 at `value`. Without the driver loading the gateware there
+ * is nothing to retry.
+ */
+static inline enum rb_ad_retry rb_ad_retry_next(u8 value, unsigned int tries, bool can_reload)
+{
+	if (value == RB_AD_CLOCK_SET)
+		return RB_AD_RETRY_DONE;
+	if (!can_reload || tries >= RB_AD_RETRY_TRIES)
+		return RB_AD_RETRY_STOP;
+	return RB_AD_RETRY_AGAIN;
+}
+
 /* What the translation remembers between commands. */
 struct rb_hl2_state {
 	u32 tx_phase;

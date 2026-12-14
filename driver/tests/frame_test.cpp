@@ -59,6 +59,30 @@ TEST_CASE("a wrong AD9866 clock register is repaired by a restart, then a reload
     CHECK(rb_ad_clock_action(0x01, 2, true) == RB_AD_CLOCK_FAIL);
 }
 
+TEST_CASE("a clock register right at once starts no background retry") {
+    CHECK(rb_ad_retry_next(RB_AD_CLOCK_SET, 0, true) == RB_AD_RETRY_DONE);
+}
+
+TEST_CASE("a clock register that comes right later ends the background retry") {
+    // 0xff: the AD9866 not answering its serial port.
+    CHECK(rb_ad_retry_next(0xff, 0, true) == RB_AD_RETRY_AGAIN);
+    CHECK(rb_ad_retry_next(0xff, 9, true) == RB_AD_RETRY_AGAIN);
+    CHECK(rb_ad_retry_next(RB_AD_CLOCK_SET, 10, true) == RB_AD_RETRY_DONE);
+    CHECK(rb_ad_retry_next(RB_AD_CLOCK_SET, RB_AD_RETRY_TRIES, true) == RB_AD_RETRY_DONE);
+}
+
+TEST_CASE("a clock register that never comes right stops the retry after 10 minutes") {
+    CHECK(RB_AD_RETRY_MS * RB_AD_RETRY_TRIES == 600000u);
+    CHECK(rb_ad_retry_next(0xff, RB_AD_RETRY_TRIES - 1, true) == RB_AD_RETRY_AGAIN);
+    CHECK(rb_ad_retry_next(0xff, RB_AD_RETRY_TRIES, true) == RB_AD_RETRY_STOP);
+    CHECK(rb_ad_retry_next(0x01, RB_AD_RETRY_TRIES + 1, true) == RB_AD_RETRY_STOP);
+}
+
+TEST_CASE("without the driver loading the gateware there is no background retry") {
+    CHECK(rb_ad_retry_next(0xff, 0, false) == RB_AD_RETRY_STOP);
+    CHECK(rb_ad_retry_next(RB_AD_CLOCK_SET, 0, false) == RB_AD_RETRY_DONE);
+}
+
 TEST_CASE("the image samples the Pi's data half a bit after it arrives") {
     // Measured working points (gateware/docs/linktest-results.md).
     CHECK(rb_i2s_link_reg(2) == (2u << 24 | 1u << 16 | 2u << 8 | 1u));

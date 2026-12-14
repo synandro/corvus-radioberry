@@ -29,8 +29,8 @@ it and reboot.
 
 `rbcat` reports half the frame rate it asked for. The kernel log's line
 "AD9866 register 0x04 is ..." should read 0x36. The driver repairs any
-other value by itself; "is still" means the repair failed: reboot, and
-report the log.
+other value by itself, retrying for up to 10 minutes after a cold start;
+"is still ... after" means it gave up: reboot, and report the log.
 
 ## Receive stops
 

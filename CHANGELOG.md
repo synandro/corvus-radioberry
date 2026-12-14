@@ -3,16 +3,19 @@
 Changes per released version, newest first. Versions are git tags; the
 packages carry the same number.
 
-## 0.8.1 - 2026-12-13
+## 0.8.1 - 2026-12-14
 
 Gateware unchanged from 0.8.0.
 
 - Driver: after each gateware load it reads back AD9866 register 0x04,
   which sets the radio's 76.8 MHz clock, logs it, and repairs a wrong
-  value (the AD9866 start-up again, then the gateware again). A user's
-  10CL016 board on a Raspberry Pi 4 received at half the sample rate
-  after a cold boot until a reboot; a lost write to that register is
-  the suspected cause, not yet confirmed.
+  value (the AD9866 start-up again, then the gateware again).
+- Driver: boards whose AD9866 ignores its serial port for minutes after a
+  cold start (a user's 10CL016 board read 0xff, then answered a reload at
+  147 s, and received at half the sample rate until then) now work: the
+  driver reloads the gateware every 15 s for up to 10 minutes until the
+  register reads right, and opening `/dev/radioberry` waits meanwhile. A
+  healthy board reads right at once and nothing changes.
 - Users report that the 10CL016 images of 0.8.0, unchanged, receive and
   transmit on 10CL016 boards on a Raspberry Pi 4 and on a 5; this project
   has no 10CL016 board to test on ([CL016](gateware/docs/cl016.md)). The package description names both

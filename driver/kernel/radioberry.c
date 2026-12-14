@@ -255,6 +255,11 @@ struct rb_dev {
 
 	atomic_t open;    /* held by an open file or a reload */
 	bool running;     /* streams up; open() refused otherwise */
+	struct delayed_work ad_retry; /* reloads while the AD9866 ignores us */
+	bool ad_retrying;	/* open() waits on open_wait while set */
+	unsigned int ad_tries;	/* background reloads so far */
+	unsigned long ad_since;	/* jiffies when the retry started */
+	wait_queue_head_t open_wait;
 	struct miscdevice misc;
 	struct radioberry_stats stats;
 };
@@ -1175,20 +1180,23 @@ static int rb_ad_restart(struct rb_dev *rb)
  * clock (AD9866 register 0x04, rb_ad_clock_action()) and repairs it if not.
  * Run after each load, with the streams down. The value read is logged
  * every time. If it stays wrong, or cannot be read, the driver carries on,
- * with an error; a failed repair fails the load.
+ * with an error; a failed repair fails the load. *clock gets the last value
+ * read, 0x36 when the read itself failed (nothing a reload would change).
  */
-static int rb_check_ad_clock(struct rb_dev *rb)
+static int rb_check_ad_clock(struct rb_dev *rb, u8 *clock)
 {
 	unsigned int failures = 0;
 	u8 v = 0;
 	int ret;
 
+	*clock = RB_AD_CLOCK_SET;
 	for (;;) {
 		ret = rb_ad_read(rb, RB_AD_CLOCK_REG, &v);
 		if (ret) {
 			dev_err(rb->dev, "AD9866 register 0x04 read failed: %d\n", ret);
 			return 0;
 		}
+		*clock = v;
 		switch (rb_ad_clock_action(v, failures, load_gateware)) {
 		case RB_AD_CLOCK_OK:
 			dev_info(rb->dev, "AD9866 register 0x04 is 0x%02x%s\n", v,
@@ -1899,9 +1907,12 @@ static void rb_reset_stream_state(struct rb_dev *rb)
 /*
  * Stops the streams, reloads the gateware, re-reads its identity and
  * restarts the streams. The caller holds rb->open, so no file is open.
- * On failure the streams stay down and open() is refused.
+ * On failure the streams stay down and open() is refused. A reload by the
+ * background retry (`retry`) only reads AD9866 register 0x04 back, into
+ * *clock, and logs nothing; otherwise the register is checked and
+ * repaired (rb_check_ad_clock()).
  */
-static int rb_reload(struct rb_dev *rb)
+static int rb_reload(struct rb_dev *rb, bool retry, u8 *clock)
 {
 	int ret;
 
@@ -1914,19 +1925,102 @@ static int rb_reload(struct rb_dev *rb)
 	if (ret)
 		return ret;
 	ret = rb_read_identity(rb);
-	if (!ret)
-		ret = rb_check_ad_clock(rb);
 	if (ret)
 		return ret;
-	dev_info(rb->dev, "reloaded: gateware %u.%u, FPGA %s, %u receivers, %u transmitter(s)\n",
-		 rb->id.major, rb->id.minor, rb_fpga_name(rb->id.fpga_type),
-		 rb->id.receivers, rb->id.transmitters);
+	if (retry) {
+		/* A failed read leaves *clock as it was: wrong, so tried again. */
+		ret = rb_ad_read(rb, RB_AD_CLOCK_REG, clock);
+		if (ret)
+			dev_err(rb->dev, "AD9866 register 0x04 read failed: %d\n", ret);
+	} else {
+		ret = rb_check_ad_clock(rb, clock);
+		if (ret)
+			return ret;
+		dev_info(rb->dev, "reloaded: gateware %u.%u, FPGA %s, %u receivers, %u transmitter(s)\n",
+			 rb->id.major, rb->id.minor, rb_fpga_name(rb->id.fpga_type),
+			 rb->id.receivers, rb->id.transmitters);
+	}
 	rb_reset_stream_state(rb);
 	ret = rb_streams_up(rb);
 	if (ret)
 		return ret;
 	WRITE_ONCE(rb->running, true);
 	return 0;
+}
+
+/*
+ * The background retry (rb_ad_retry_next()): one reload per run, holding
+ * rb->open like a sysfs reload, until register 0x04 reads 0x36 or the
+ * tries run out; then open() may go on. A failed reload ends it with the
+ * device unavailable, as a failed sysfs reload does.
+ */
+static void rb_ad_retry_work(struct work_struct *work)
+{
+	struct rb_dev *rb = container_of(to_delayed_work(work), struct rb_dev, ad_retry);
+	unsigned int secs;
+	u8 v = 0;
+	int ret;
+
+	if (atomic_cmpxchg(&rb->open, 0, 1) != 0) {
+		queue_delayed_work(system_long_wq, &rb->ad_retry, msecs_to_jiffies(RB_AD_RETRY_MS));
+		return;
+	}
+	rb->ad_tries++;
+	ret = rb_reload(rb, true, &v);
+	atomic_set(&rb->open, 0);
+	secs = jiffies_to_msecs(jiffies - rb->ad_since) / 1000;
+	if (ret) {
+		dev_err(rb->dev, "reload %u failed: %d; /dev/radioberry unavailable\n",
+			rb->ad_tries, ret);
+	} else {
+		switch (rb_ad_retry_next(v, rb->ad_tries, load_gateware)) {
+		case RB_AD_RETRY_AGAIN:
+			dev_dbg(rb->dev, "AD9866 register 0x04 is 0x%02x after reload %u\n", v,
+				rb->ad_tries);
+			queue_delayed_work(system_long_wq, &rb->ad_retry,
+					   msecs_to_jiffies(RB_AD_RETRY_MS));
+			return;
+		case RB_AD_RETRY_DONE:
+			dev_info(rb->dev, "AD9866 register 0x04 is 0x36 after %u s (%u reloads)\n",
+				 secs, rb->ad_tries);
+			break;
+		case RB_AD_RETRY_STOP:
+			dev_err(rb->dev, "AD9866 register 0x04 is still 0x%02x after %u s (%u reloads): the radio's clock is not 76.8 MHz\n",
+				v, secs, rb->ad_tries);
+			break;
+		}
+	}
+	WRITE_ONCE(rb->ad_retrying, false);
+	wake_up_all(&rb->open_wait);
+}
+
+/*
+ * Starts the background retry when the check after a load left register
+ * 0x04 wrong and the driver loads the gateware. Called holding rb->open,
+ * before it is released, so no file can open first.
+ */
+static void rb_ad_retry_start(struct rb_dev *rb, u8 clock)
+{
+	if (rb_ad_retry_next(clock, 0, load_gateware) != RB_AD_RETRY_AGAIN)
+		return;
+	dev_warn(rb->dev, "reloading the gateware every %u s for up to %u minutes until the AD9866 answers; opening /dev/radioberry waits\n",
+		 RB_AD_RETRY_MS / 1000, RB_AD_RETRY_MS * RB_AD_RETRY_TRIES / 60000);
+	rb->ad_tries = 0;
+	rb->ad_since = jiffies;
+	WRITE_ONCE(rb->ad_retrying, true);
+	queue_delayed_work(system_long_wq, &rb->ad_retry, msecs_to_jiffies(RB_AD_RETRY_MS));
+}
+
+/*
+ * Ends a background retry for good, with the device going (remove, a
+ * failed probe): an open() it was holding is woken and refused.
+ */
+static void rb_ad_retry_cancel(struct rb_dev *rb)
+{
+	cancel_delayed_work_sync(&rb->ad_retry);
+	WRITE_ONCE(rb->running, false);
+	WRITE_ONCE(rb->ad_retrying, false);
+	wake_up_all(&rb->open_wait);
 }
 
 /* ---- character device ----------------------------------------------- */
@@ -1941,6 +2035,9 @@ static int rb_open(struct inode *inode, struct file *file)
 	struct rb_dev *rb = rb_from_file(file);
 	unsigned long flags;
 
+	/* Even non-blocking: radioberryd opens so at start and exits on failure. */
+	if (wait_event_interruptible(rb->open_wait, !READ_ONCE(rb->ad_retrying)))
+		return -ERESTARTSYS;
 	if (atomic_cmpxchg(&rb->open, 0, 1) != 0)
 		return -EBUSY;
 	if (!READ_ONCE(rb->running)) {
@@ -2285,15 +2382,17 @@ static DEVICE_ATTR_RO(transmitters);
 
 /*
  * Writing a true value ("1", "y") reloads the gateware: refused with EBUSY
- * while /dev/radioberry is open, and nothing can open it until the reload
- * has finished. Returns the reload's error if it failed; the device then
- * stays closed to userspace until a reload succeeds.
+ * while /dev/radioberry is open or the background retry runs, and nothing
+ * can open it until the reload has finished. Returns the reload's error if
+ * it failed; the device then stays closed to userspace until a reload
+ * succeeds. A reload that leaves the AD9866 clock wrong starts the retry.
  */
 static ssize_t reload_store(struct device *dev, struct device_attribute *attr, const char *buf,
 			    size_t count)
 {
 	struct rb_dev *rb = dev_get_drvdata(dev);
 	bool requested;
+	u8 clock;
 	int ret;
 
 	ret = kstrtobool(buf, &requested);
@@ -2301,9 +2400,11 @@ static ssize_t reload_store(struct device *dev, struct device_attribute *attr, c
 		return ret;
 	if (!requested)
 		return (ssize_t)count;
-	if (atomic_cmpxchg(&rb->open, 0, 1) != 0)
+	if (READ_ONCE(rb->ad_retrying) || atomic_cmpxchg(&rb->open, 0, 1) != 0)
 		return -EBUSY;
-	ret = rb_reload(rb);
+	ret = rb_reload(rb, false, &clock);
+	if (!ret)
+		rb_ad_retry_start(rb, clock);
 	atomic_set(&rb->open, 0);
 	if (ret) {
 		dev_err(rb->dev, "reload failed: %d; /dev/radioberry unavailable\n", ret);
@@ -2480,6 +2581,7 @@ static int rb_get_gpios(struct rb_dev *rb)
 static int rb_probe(struct spi_device *spi)
 {
 	struct rb_dev *rb;
+	u8 clock;
 	int ret;
 
 	rb = devm_kzalloc(&spi->dev, sizeof(*rb), GFP_KERNEL);
@@ -2504,7 +2606,9 @@ static int rb_probe(struct spi_device *spi)
 	init_waitqueue_head(&rb->rx_wait);
 	init_waitqueue_head(&rb->tx_wait);
 	init_waitqueue_head(&rb->work_wait);
+	init_waitqueue_head(&rb->open_wait);
 	INIT_DELAYED_WORK(&rb->keepalive, rb_keepalive);
+	INIT_DELAYED_WORK(&rb->ad_retry, rb_ad_retry_work);
 	atomic_set(&rb->rx.inflight, 0);
 	atomic_set(&rb->tx.inflight, 0);
 	spi_set_drvdata(spi, rb);
@@ -2534,7 +2638,7 @@ static int rb_probe(struct spi_device *spi)
 
 	ret = rb_read_identity(rb);
 	if (!ret)
-		ret = rb_check_ad_clock(rb);
+		ret = rb_check_ad_clock(rb, &clock);
 	if (ret)
 		goto err_free;
 	dev_info(rb->dev, "gateware %u.%u, FPGA %s, %u receivers, %u transmitter(s)\n",
@@ -2546,6 +2650,7 @@ static int rb_probe(struct spi_device *spi)
 	if (ret)
 		goto err_safe;
 	rb->running = true;
+	rb_ad_retry_start(rb, clock);
 
 	rb->misc.minor = MISC_DYNAMIC_MINOR;
 	rb->misc.name = "radioberry";
@@ -2557,6 +2662,7 @@ static int rb_probe(struct spi_device *spi)
 	return 0;
 
 err_streams:
+	rb_ad_retry_cancel(rb);
 	rb_stop_streams(rb);
 err_safe:
 	rb_command_safe(rb, NULL);
@@ -2570,6 +2676,7 @@ static void rb_remove(struct spi_device *spi)
 {
 	struct rb_dev *rb = spi_get_drvdata(spi);
 
+	rb_ad_retry_cancel(rb);
 	misc_deregister(&rb->misc);
 	rb_stop_streams(rb);
 	rb_command_safe(rb, NULL);

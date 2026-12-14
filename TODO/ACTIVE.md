@@ -29,11 +29,14 @@ item is removed from here and recorded at the top of
   feature: when AD9866 register 0x04 is still wrong after the driver's
   restart and reload, the driver retries in the background (a reload
   every 15 s while /dev/radioberry is closed, up to 10 minutes), logging
-  how long it took. Next, in order: the retry in `radioberry.c` with its
-  decision logic in `rb_frame.h`; unit tests (answers at once, answers
-  later, never answers); driver docs and CHANGELOG; checkpatch, W=1
-  module build, unit tests on a claimed Pi; the Pi 4 check when it is
-  powered (insmod, dmesg, rbcat 192); full `tools/ci-pi.sh` at the
+  how long it took; open() waits meanwhile (radioberryd opens at start
+  and exits on failure, so refusing would hit systemd's restart limit).
+  Done: the code, its decision logic `rb_ad_retry_next()` unit-tested
+  (driver_tests 44 cases pass), docs and CHANGELOG, checkpatch clean,
+  W=1 and sparse module build clean. Next, in order: the Pi 4 check when
+  it is powered (insmod; dmesg 0x36 and no retry on our healthy board;
+  rbcat 192; the retry path forced by a test build, not committed, that
+  reads 0xff for the first reloads); full `tools/ci-pi.sh` at the
   release commit; the owner's yes for tag and staging. The branch
   already holds version 0.8.1 in the driver and LLMS.yaml, the CHANGELOG
   section and the header fix; its earlier full CI (b9a53ce) predates the

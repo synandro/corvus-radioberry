@@ -58,7 +58,11 @@ low) the 10CL016 image, which it then keeps using until the module is
 unloaded; the `fpga` parameter below fixes the choice. After each load it
 reads back the AD9866 clock register and logs it (`dmesg` shows
 `AD9866 register 0x04 is 0x36`); a wrong value is repaired by setting the
-AD9866 up again, then by loading the image again
+AD9866 up again, then by loading the image again. On a board whose
+AD9866 answers only minutes after a cold start, the driver then reloads
+the image every 15 s for up to 10 minutes, and opening `/dev/radioberry`
+waits until it is done (`dmesg` shows `AD9866 register 0x04 is 0x36
+after ... s`)
 ([design](https://github.com/tomdionysus/corvus-radioberry/blob/main/driver/docs/design.md)).
 It publishes in `/sys/bus/spi/devices/spi0.0/`:
 

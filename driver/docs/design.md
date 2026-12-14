@@ -14,10 +14,16 @@
   the right image for this board. It then reads back AD9866 register 0x04
   and logs the value: 0x36 sets the radio's 76.8 MHz clock. If the value
   is wrong it runs the image's AD9866 start-up again, then (with
-  `load_gateware`) loads the image again; if it is still wrong, or cannot
-  be read, the driver logs an error and carries on. Then it starts the
-  transport. A failure (the repair included) unwinds completely. A sysfs
-  `reload` does the same.
+  `load_gateware`) loads the image again; if it cannot be read, the driver
+  logs an error and carries on. Then it starts the transport. A failure
+  (the repair included) unwinds completely. A sysfs `reload` does the
+  same. If the value is still wrong and the driver loads the image, a
+  delayed work item reloads it every 15 s, holding the device like a sysfs
+  reload, until the register reads 0x36 or 40 reloads (10 minutes) have
+  passed, then logs the time taken or an error; `open()` waits meanwhile,
+  even non-blocking, because `radioberryd` opens at start and exits on
+  failure, and a sysfs `reload` is refused. Some boards' AD9866 ignores
+  its serial port (reads 0xff) for minutes after a cold start.
 - Control is the images' framed protocol
   ([rb_frame.h](../kernel/rb_frame.h),
   [gateware/docs/interfaces.md](../../gateware/docs/interfaces.md)): 8-byte
