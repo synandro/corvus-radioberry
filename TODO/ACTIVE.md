@@ -40,11 +40,12 @@ item is removed from here and recorded at the top of
   opened after 56 s and streamed clean; SIGTERM ends a waiting open in
   13 ms; rmmod between retries 55 ms, no warnings; FT8 decoded on 20 m.
   Up as PR #3 into main (carries develop's unreleased commits too);
-  GitHub checks on it pass. Next, in order: full `tools/ci-pi.sh` at the
-  release commit; the kernel module matrix per board; CHANGELOG date at
-  the tag; packages from the tag and the install gate (no Pi 4: the
-  owner decides that half when it comes); the owner's yes to merge, tag
-  and stage. Do not merge the PR without that yes.
+  GitHub checks on it pass. Owner said release (2026-12-14 ~18:30Z).
+  Next, in order: full `tools/ci-pi.sh` on neptune at the PR head; merge
+  PR #3 (merge commit); tag v0.8.1 on main; packages from the tag on a
+  cluster Pi into the apt incoming folder; the owner signs and uploads;
+  `gh release create` with the debs; CI green on main; develop brought
+  level with main.
 - History rewritten (owner, 2026-12-14): every commit and tag now Tom
   Cully with the tomcully.com address, force-pushed to both remotes; old
   history in build/before-author-fix.bundle, id map in
@@ -82,6 +83,11 @@ item is removed from here and recorded at the top of
   default would hide it from the users who need it. In the driver, not
   the daemon: the daemon runs unprivileged and the reload refuses while
   the device is open. This is 0.8.1.
+- 0.8.1's gates (owner, 2026-12-14): the cluster Pi 5 hardware check
+  stands as the hardware gate (no Pi 4 exists, no install gate); kernels:
+  the running 6.12 kernel only, not the 11-kernel matrix, since the
+  matrix would take a shared node through 11 reboots; the PR merges after
+  full CI passes.
 - A release goes up as a pull request (owner, 2026-12-14); feature
   branches still squash into develop as before. 0.8.1 is PR #3.
 - One package for both FPGAs (owner, 2026-12-13): the board offers no
