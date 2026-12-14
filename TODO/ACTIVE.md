@@ -39,11 +39,17 @@ item is removed from here and recorded at the top of
   five reads retried and passed "after 50 s (3 reloads)", a waiting rbcat
   opened after 56 s and streamed clean; SIGTERM ends a waiting open in
   13 ms; rmmod between retries 55 ms, no warnings; FT8 decoded on 20 m.
-  Next, in order: full `tools/ci-pi.sh` at the
-  release commit; the owner's yes for tag and staging. The branch
-  already holds version 0.8.1 in the driver and LLMS.yaml, the CHANGELOG
-  section and the header fix; its earlier full CI (b9a53ce) predates the
-  retry.
+  Up as PR #3 into main (carries develop's unreleased commits too);
+  GitHub checks on it pass. Next, in order: full `tools/ci-pi.sh` at the
+  release commit; the kernel module matrix per board; CHANGELOG date at
+  the tag; packages from the tag and the install gate (no Pi 4: the
+  owner decides that half when it comes); the owner's yes to merge, tag
+  and stage. Do not merge the PR without that yes.
+- History rewritten (owner, 2026-12-14): every commit and tag now Tom
+  Cully with the tomcully.com address, force-pushed to both remotes; old
+  history in build/before-author-fix.bundle, id map in
+  build/author-fix-commit-map. Old clones must reset onto the new
+  history.
 - The 10CL016 user's board: after a cold start the AD9866 answered a
   sysfs reload at 147 s, not at 8 s; 384k then ran clean (the earlier
   stutter was this fault). The user runs a wait-and-reload script as a
