@@ -19,9 +19,9 @@ item is removed from here and recorded at the top of
 - Planned, not started: transmit predistortion in the gateware
   ([2026-11-20-dpd.md](2026-11-20-dpd.md)). Its first stage is a bench
   measurement with the board owner; nothing else starts before it.
-- Hardware at hand: one radio Pi, the Raspberry Pi 4. The Raspberry Pi 5
-  test machine is no longer available, so items that need one wait for
-  another.
+- Hardware at hand: no radio Pi of the project's own; the Raspberry Pi 4
+  and the Raspberry Pi 5 test machine are gone. The board owner fits the
+  board to a build-cluster Raspberry Pi 5 for a check when offered.
 
 ## Resume here
 
@@ -33,8 +33,9 @@ item is removed from here and recorded at the top of
   and exits on failure, so refusing would hit systemd's restart limit).
   Done: the code, its decision logic `rb_ad_retry_next()` unit-tested
   (driver_tests 44 cases pass), docs and CHANGELOG, checkpatch clean,
-  W=1 and sparse module build clean. Next, in order: the Pi 4 check when
-  it is powered (insmod; dmesg 0x36 and no retry on our healthy board;
+  W=1 and sparse module build clean. Next, in order: the check on the
+  cluster Pi 5 venus, the board fitted by the owner (insmod; dmesg 0x36
+  and no retry on our healthy board;
   rbcat 192; the retry path forced by a test build, not committed, that
   reads 0xff for the first reloads); full `tools/ci-pi.sh` at the
   release commit; the owner's yes for tag and staging. The branch
@@ -52,8 +53,8 @@ item is removed from here and recorded at the top of
   Open questions for the user (owner sends): seller, colour, layer
   count, rbprobe straight after a faulty cold start, a photo.
 - Left: the protoprobe rate-tolerance tests (the feeder catches up).
-- Waiting on the owner: power the Pi 4 back on; the reply to the user
-  asking about a 100 Hz offset (drafted).
+- Waiting on the owner: the reply to the user asking about a 100 Hz
+  offset (drafted).
 - Waiting on the board owner: the stage 0 bench session of the
   predistortion plan.
 
