@@ -34,9 +34,16 @@ item is removed from here and recorded at the top of
   10CL016 user's cold-boot fault, is that user's hardware (owner): the
   AD9866 read 0xff before and after the driver's restart and reload.
   Reply to the user drafted in chat for the owner (not sent).
-- Open with the owner: whether 0.8.1 goes out under the patch rule
-  (bug fixes to software in users' hands, gathered into one patch); a
-  yes goes through the coordinator session.
+- The 10CL016 user's board: after a cold start the AD9866 answered a
+  sysfs reload at 147 s, not at 8 s; 384k then ran clean (the earlier
+  stutter was this fault). The user runs a wait-and-reload script as a
+  `radioberry.service` drop-in (given by email, not in the repository)
+  and is collecting cold-start logs. Hypothesis (unverified): the AD9866
+  is held in reset or its digital side unpowered, since the FPGA's clock
+  (the AD9866's CLKOUT1) runs while its serial port reads 0xff. Public
+  reports tie such faults to third-party board builds, one on a 10CL025.
+  Open questions for the user (owner sends): seller, colour, layer
+  count, rbprobe straight after a faulty cold start, a photo.
 - Left: the protoprobe rate-tolerance tests (the feeder catches up).
 - Waiting on the owner: power the Pi 4 back on; the reply to the user
   asking about a 100 Hz offset (drafted).
@@ -51,7 +58,8 @@ item is removed from here and recorded at the top of
 - The 10CL016 user's cold-boot 0xff from AD9866 register 0x04 is that
   board's hardware (owner, 2026-12-13): the AD9866 never returns 0xff
   there in normal operation, it ignored two resets, and no other install
-  shows it. No software fix is pursued.
+  shows it. No software fix is pursued; 0.8.1 stays parked under the
+  patch rule too (its fixes are too small for users).
 - One package for both FPGAs (owner, 2026-12-13): the board offers no
   readable FPGA type, so the driver infers it from which image loads.
 - Every branch, tag and deletion goes to both remotes, GitHub and the
