@@ -76,8 +76,8 @@ item is removed from here and recorded at the top of
   default would hide it from the users who need it. In the driver, not
   the daemon: the daemon runs unprivileged and the reload refuses while
   the device is open. This is 0.8.1.
-- Branches reach develop through a pull request, not a local squash
-  (owner, 2026-12-14). 0.8.1 is PR #3.
+- A release goes up as a pull request (owner, 2026-12-14); feature
+  branches still squash into develop as before. 0.8.1 is PR #3.
 - One package for both FPGAs (owner, 2026-12-13): the board offers no
   readable FPGA type, so the driver infers it from which image loads.
 - Every branch, tag and deletion goes to both remotes, GitHub and the
