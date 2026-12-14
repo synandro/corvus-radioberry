@@ -33,11 +33,13 @@ item is removed from here and recorded at the top of
   and exits on failure, so refusing would hit systemd's restart limit).
   Done: the code, its decision logic `rb_ad_retry_next()` unit-tested
   (driver_tests 44 cases pass), docs and CHANGELOG, checkpatch clean,
-  W=1 and sparse module build clean. Next, in order: the check on the
-  cluster Pi 5 venus, the board fitted by the owner (insmod; dmesg 0x36
-  and no retry on our healthy board;
-  rbcat 192; the retry path forced by a test build, not committed, that
-  reads 0xff for the first reloads); full `tools/ci-pi.sh` at the
+  W=1 and sparse module build clean. Hardware check done on a cluster
+  Pi 5 (2026-12-14, one run each): healthy board 0x36 at once, no retry,
+  rbcat clean at 192k and 384k; a test build reading 0xff for the first
+  five reads retried and passed "after 50 s (3 reloads)", a waiting rbcat
+  opened after 56 s and streamed clean; SIGTERM ends a waiting open in
+  13 ms; rmmod between retries 55 ms, no warnings; FT8 decoded on 20 m.
+  Next, in order: full `tools/ci-pi.sh` at the
   release commit; the owner's yes for tag and staging. The branch
   already holds version 0.8.1 in the driver and LLMS.yaml, the CHANGELOG
   section and the header fix; its earlier full CI (b9a53ce) predates the
