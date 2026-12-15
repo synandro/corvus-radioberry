@@ -47,7 +47,6 @@
 #include <linux/of_address.h>
 #include <linux/of_dma.h>
 #include <linux/of_platform.h>
-#include <linux/pio_rp1.h>
 #include <linux/platform_device.h>
 #include <linux/poll.h>
 #include <linux/sched.h>
@@ -60,7 +59,10 @@
 #include "radioberry_ioctl.h"
 #include "rb_logic.h"
 #include "rb_frame.h"
+#if IS_ENABLED(CONFIG_RP1_PIO)
+#include <linux/pio_rp1.h>
 #include "rb_pio.h"
+#endif
 
 #define RB_DRIVER_VERSION ((0u << 16) | (8u << 8) | 1u)
 #define RB_DRIVER_VERSION_STRING "0.8.1"
@@ -88,14 +90,6 @@ static char *fpga = "auto";
 module_param(fpga, charp, 0444);
 MODULE_PARM_DESC(fpga, "auto (the 10CL025 image, then the 10CL016 image), cl025 or cl016");
 
-static unsigned int rx_clkdiv = RB_RX_CLKDIV_DEFAULT;
-module_param(rx_clkdiv, uint, 0444);
-MODULE_PARM_DESC(rx_clkdiv, "RX state machine clock divider (default 2)");
-
-static unsigned int tx_clkdiv = RB_TX_CLKDIV_DEFAULT;
-module_param(tx_clkdiv, uint, 0444);
-MODULE_PARM_DESC(tx_clkdiv, "TX state machine clock divider (default 8)");
-
 static unsigned int rx_ring_kib = 512;
 module_param(rx_ring_kib, uint, 0444);
 MODULE_PARM_DESC(rx_ring_kib, "RX ring size in KiB, rounded up to a power of two (default 512)");
@@ -103,13 +97,6 @@ MODULE_PARM_DESC(rx_ring_kib, "RX ring size in KiB, rounded up to a power of two
 static unsigned int tx_ring_kib = 64;
 module_param(tx_ring_kib, uint, 0444);
 MODULE_PARM_DESC(tx_ring_kib, "TX ring size in KiB, rounded up to a power of two (default 64)");
-
-/* The PIO bus's RX ceiling at the default divider (gateware/docs/interfaces.md). */
-#define RB_PIO_RX_VALUES_MAX 2370000
-
-/* rp1-pio's own values (drivers/misc/rp1-pio.c): FIFO depth, DMACTRL base. */
-#define RB_PIO_FIFO_DEPTH 8
-#define RB_PIO_DMACTRL_DEFAULT 0x80000100
 
 static unsigned int debug;
 module_param(debug, uint, 0644);
@@ -192,9 +179,11 @@ struct rb_dev {
 	bool rx_stalled;
 	u64 rx_stalls;
 
+#if IS_ENABLED(CONFIG_RP1_PIO)
 	struct rp1_pio_client *pio;
 	struct device *pio_dma_dev; /* the RP1 DMA controller, a reference held */
 	struct rb_stream rx, tx;
+#endif
 
 	spinlock_t rx_lock; /* parser, rx ring, rx statistics */
 	struct rb_rx_parser parser;
@@ -563,6 +552,61 @@ static bool rb_rx_consume(struct rb_dev *rb, const u32 *words, unsigned int n)
 	return queued || rb->rx_overrun;
 }
 
+/*
+ * Notes the first RB_STALL_MS without RX words while run is set, and the
+ * resumption, so a stopped stream is visible in the log and in sysfs
+ * (rx_stalled, rx_stalls).
+ */
+static void rb_check_stall(struct rb_dev *rb, int rx_inflight)
+{
+	unsigned long flags;
+	u64 words;
+
+	spin_lock_irqsave(&rb->rx_lock, flags);
+	words = rb->stats.rx_words;
+	spin_unlock_irqrestore(&rb->rx_lock, flags);
+
+	if (words != rb->rx_words_seen) {
+		rb->rx_words_seen = words;
+		rb->rx_last_progress = jiffies;
+		if (rb->rx_stalled) {
+			rb->rx_stalled = false;
+			dev_warn(rb->dev, "RX stream resumed\n");
+		}
+		return;
+	}
+	if (!READ_ONCE(rb->run)) {
+		rb->rx_last_progress = jiffies;
+		return;
+	}
+	if (!rb->rx_stalled &&
+	    time_after(jiffies, rb->rx_last_progress + msecs_to_jiffies(RB_STALL_MS))) {
+		rb->rx_stalled = true;
+		rb->rx_stalls++;
+		dev_warn(rb->dev,
+			 "RX stream stalled: no words for %u ms with run set (receivers %u, rate code %u, %d RX periods in flight)\n",
+			 RB_STALL_MS, rb->receivers, rb->rate_code, rx_inflight);
+	}
+}
+
+/* ---- RP1 PIO (Pi 5) ------------------------------------------------ */
+
+#if IS_ENABLED(CONFIG_RP1_PIO)
+/* The PIO bus's RX ceiling at the default divider (gateware/docs/interfaces.md). */
+#define RB_PIO_RX_VALUES_MAX 2370000
+
+/* rp1-pio's own values (drivers/misc/rp1-pio.c): FIFO depth, DMACTRL base. */
+#define RB_PIO_FIFO_DEPTH 8
+#define RB_PIO_DMACTRL_DEFAULT 0x80000100
+
+static unsigned int rx_clkdiv = RB_RX_CLKDIV_DEFAULT;
+module_param(rx_clkdiv, uint, 0444);
+MODULE_PARM_DESC(rx_clkdiv, "RX state machine clock divider (default 2)");
+
+static unsigned int tx_clkdiv = RB_TX_CLKDIV_DEFAULT;
+module_param(tx_clkdiv, uint, 0444);
+MODULE_PARM_DESC(tx_clkdiv, "TX state machine clock divider (default 8)");
+
 static void rb_rx_dma_done(void *param)
 {
 	struct rb_dev *rb = param;
@@ -675,43 +719,6 @@ static bool rb_work_pending(struct rb_dev *rb)
 	return tx_data;
 }
 
-/*
- * Notes the first RB_STALL_MS without RX words while run is set, and the
- * resumption, so a stopped stream is visible in the log and in sysfs
- * (rx_stalled, rx_stalls).
- */
-static void rb_check_stall(struct rb_dev *rb)
-{
-	unsigned long flags;
-	u64 words;
-
-	spin_lock_irqsave(&rb->rx_lock, flags);
-	words = rb->stats.rx_words;
-	spin_unlock_irqrestore(&rb->rx_lock, flags);
-
-	if (words != rb->rx_words_seen) {
-		rb->rx_words_seen = words;
-		rb->rx_last_progress = jiffies;
-		if (rb->rx_stalled) {
-			rb->rx_stalled = false;
-			dev_warn(rb->dev, "RX stream resumed\n");
-		}
-		return;
-	}
-	if (!READ_ONCE(rb->run)) {
-		rb->rx_last_progress = jiffies;
-		return;
-	}
-	if (!rb->rx_stalled &&
-	    time_after(jiffies, rb->rx_last_progress + msecs_to_jiffies(RB_STALL_MS))) {
-		rb->rx_stalled = true;
-		rb->rx_stalls++;
-		dev_warn(rb->dev,
-			 "RX stream stalled: no words for %u ms with run set (receivers %u, rate code %u, %d RX periods in flight)\n",
-			 RB_STALL_MS, rb->receivers, rb->rate_code, atomic_read(&rb->rx.inflight));
-	}
-}
-
 static int rb_worker(void *arg)
 {
 	struct rb_dev *rb = arg;
@@ -719,7 +726,7 @@ static int rb_worker(void *arg)
 	while (!kthread_should_stop()) {
 		wait_event_interruptible_timeout(rb->work_wait, rb_work_pending(rb),
 						 msecs_to_jiffies(100));
-		rb_check_stall(rb);
+		rb_check_stall(rb, atomic_read(&rb->rx.inflight));
 		/* Back off on a submit error rather than spin on it. */
 		if (rb_rx_submit(rb) || rb_tx_submit(rb))
 			usleep_range(10000, 11000);
@@ -991,6 +998,8 @@ static int rb_pio_up(struct rb_dev *rb)
 {
 	int ret;
 
+	rb_stream_reset(&rb->rx);
+	rb_stream_reset(&rb->tx);
 	rb->pio_dma_dev = rb_pio_dma_device();
 	if (!rb->pio_dma_dev) {
 		dev_err(rb->dev, "cannot find the RP1 PIO's DMA controller\n");
@@ -1042,6 +1051,19 @@ static void rb_pio_rx_resume(struct rb_dev *rb)
 	rb_pio_rx_enable(rb, true);
 }
 
+static const struct rb_transport rb_pio_transport = {
+	.name = "rp1-pio",
+	.rx_values_max = RB_PIO_RX_VALUES_MAX,
+	.up = rb_pio_up,
+	.down = rb_pio_down,
+	.rx_pause = rb_pio_rx_pause,
+	.rx_resume = rb_pio_rx_resume,
+	.firmware = "radioberry-rpi5-pio.rbf",
+	.firmware_cl016 = "radioberry-rpi5-pio-cl016.rbf",
+	.caps_transport = RB_CAPS_TRANSPORT_PIO,
+};
+#endif /* CONFIG_RP1_PIO */
+
 /* ---- I2S into the PCM block (Pi 4) ---------------------------------- */
 
 /* BCM2711 PCM registers and bits (BCM2711 ARM Peripherals, chapter 7). */
@@ -1063,9 +1085,7 @@ static void rb_pio_rx_resume(struct rb_dev *rb)
 #define RB_PCM_MODE_CLKM BIT(23)
 
 #define RB_I2S_FIRMWARE "radioberry-rpi4-i2s.rbf"
-#define RB_PIO_FIRMWARE "radioberry-rpi5-pio.rbf"
 #define RB_I2S_FIRMWARE_CL016 "radioberry-rpi4-i2s-cl016.rbf"
-#define RB_PIO_FIRMWARE_CL016 "radioberry-rpi5-pio-cl016.rbf"
 #define RB_I2S_PERIODS 16
 #define RB_I2S_MAX_PERIOD 4096 /* words */
 #define RB_I2S_TX_LEAD 4	   /* TX periods kept filled ahead of the DMA, about 8 ms */
@@ -1512,7 +1532,7 @@ static void rb_i2s_dma_done(void *param)
 	if (rb_i2s_tx_fill(rb, period, bytes))
 		wake_up_interruptible(&rb->tx_wait);
 
-	rb_check_stall(rb);
+	rb_check_stall(rb, 0);
 }
 
 #define RB_FLAG_PTT 0x80
@@ -1840,23 +1860,13 @@ static const struct rb_transport rb_i2s_transport = {
 	.caps_transport = RB_CAPS_TRANSPORT_I2S,
 };
 
-static const struct rb_transport rb_pio_transport = {
-	.name = "rp1-pio",
-	.rx_values_max = RB_PIO_RX_VALUES_MAX,
-	.up = rb_pio_up,
-	.down = rb_pio_down,
-	.rx_pause = rb_pio_rx_pause,
-	.rx_resume = rb_pio_rx_resume,
-	.firmware = RB_PIO_FIRMWARE,
-	.firmware_cl016 = RB_PIO_FIRMWARE_CL016,
-	.caps_transport = RB_CAPS_TRANSPORT_PIO,
-};
-
 /* The transport for this SoC, or NULL. */
 static const struct rb_transport *rb_select_transport(void)
 {
+#if IS_ENABLED(CONFIG_RP1_PIO)
 	if (of_machine_is_compatible("brcm,bcm2712"))
 		return &rb_pio_transport;
+#endif
 	if (of_machine_is_compatible("brcm,bcm2711"))
 		return &rb_i2s_transport;
 	return NULL;
@@ -2583,6 +2593,7 @@ static int rb_probe(struct spi_device *spi)
 	struct rb_dev *rb;
 	u8 clock;
 	int ret;
+	printk(KERN_INFO "Radioberry: inside %s function \n", __FUNCTION__);
 
 	rb = devm_kzalloc(&spi->dev, sizeof(*rb), GFP_KERNEL);
 	if (!rb)
@@ -2592,13 +2603,11 @@ static int rb_probe(struct spi_device *spi)
 	rb->tp = rb_select_transport();
 	if (!rb->tp)
 		return dev_err_probe(rb->dev, -ENODEV,
-				     "not a Raspberry Pi 4 or 5 (BCM2711 or BCM2712)\n");
+				     "no transport for this board (Pi 4 I2S, Pi 5 requires CONFIG_RP1_PIO)\n");
 	ret = sysfs_match_string(rb_fpga_names, fpga);
 	if (ret < 0)
 		return dev_err_probe(rb->dev, -EINVAL, "fpga=%s: use auto, cl025 or cl016\n", fpga);
 	rb->fpga = ret;
-	rb_stream_reset(&rb->rx);
-	rb_stream_reset(&rb->tx);
 	mutex_init(&rb->cmd_lock);
 	mutex_init(&rb->io_lock);
 	spin_lock_init(&rb->rx_lock);
@@ -2609,8 +2618,6 @@ static int rb_probe(struct spi_device *spi)
 	init_waitqueue_head(&rb->open_wait);
 	INIT_DELAYED_WORK(&rb->keepalive, rb_keepalive);
 	INIT_DELAYED_WORK(&rb->ad_retry, rb_ad_retry_work);
-	atomic_set(&rb->rx.inflight, 0);
-	atomic_set(&rb->tx.inflight, 0);
 	spi_set_drvdata(spi, rb);
 
 	spi->bits_per_word = 8;
@@ -2668,6 +2675,7 @@ err_safe:
 	rb_command_safe(rb, NULL);
 	cancel_delayed_work_sync(&rb->keepalive);
 err_free:
+	dev_err(rb->dev, "no device found");
 	rb_free(rb);
 	return ret;
 }
@@ -2711,4 +2719,6 @@ module_spi_driver(rb_driver);
 MODULE_DESCRIPTION("RadioBerry 2.x SDR on the Raspberry Pi 5 (RP1 PIO) and Pi 4");
 MODULE_LICENSE("GPL");
 MODULE_VERSION(RB_DRIVER_VERSION_STRING);
+#if IS_MODULE(CONFIG_RP1_PIO)
 MODULE_SOFTDEP("pre: rp1_pio");
+#endif

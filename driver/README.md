@@ -5,10 +5,12 @@ Raspberry Pi 4 or 5, and the device tree overlay that enables it. It loads
 the board's gateware image into the FPGA, streams receive and transmit
 samples, and gives userspace one device, `/dev/radioberry`.
 
-The same module and overlay serve both boards; the driver picks the link
-from the SoC (Pi 4: I2S into the PCM block; Pi 5: RP1 PIO). Boards,
-images, the device, sysfs and the module parameters:
-[Kernel driver](../docs/driver.md).
+The driver picks the link from the SoC at probe. The Pi 4 uses I2S into
+the PCM block. The Pi 5 uses RP1 PIO. The build includes the PIO transport
+when the target kernel sets `CONFIG_RP1_PIO=y` or `m`. A Pi 4 kernel with
+PIO disabled builds an I2S-only module. Both boards use the same overlay.
+For gateware images, sysfs and module parameters, see the
+[kernel driver guide](../docs/driver.md).
 
 ## Layout
 
