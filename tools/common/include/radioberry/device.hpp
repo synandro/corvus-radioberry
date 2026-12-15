@@ -2,7 +2,6 @@
 #pragma once
 
 #include <radioberry_ioctl.h>
-#include <sys/uio.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -40,22 +39,6 @@ public:
     // interrupted by a signal or, opened non-blocking, when the TX ring is
     // full.
     virtual std::size_t write(std::span<const std::uint8_t> buffer) = 0;
-    // Each block holds whole frames (RX) or samples (TX). A short result
-    // covers a prefix of the batch. Scalar devices can take one block.
-    virtual std::size_t read_blocks(std::span<const iovec> blocks) {
-        if (blocks.empty()) {
-            return 0;
-        }
-        const auto& b = blocks.front();
-        return read({static_cast<std::uint8_t*>(b.iov_base), b.iov_len});
-    }
-    virtual std::size_t write_blocks(std::span<const iovec> blocks) {
-        if (blocks.empty()) {
-            return 0;
-        }
-        const auto& b = blocks.front();
-        return write({static_cast<const std::uint8_t*>(b.iov_base), b.iov_len});
-    }
     // Waits up to `timeout_ms` (-1: without limit) until a frame can be
     // read (if `want_read`), a sample can be written (if `want_write`) or
     // an RX overrun is pending. Returns all false on timeout or a signal.

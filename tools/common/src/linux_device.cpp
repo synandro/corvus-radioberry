@@ -3,7 +3,6 @@
 // The Device interface over the radioberry.ko character device. Hardware
 // glue, exercised on the Pi rather than by the unit tests.
 #include <fcntl.h>
-#include <limits.h>
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -61,19 +60,25 @@ public:
     }
 
     std::size_t read(std::span<std::uint8_t> buffer) override {
-        return transfer_result(::read(fd_, buffer.data(), buffer.size()), "read");
+        const ssize_t n = ::read(fd_, buffer.data(), buffer.size());
+        if (n < 0) {
+            if (errno == EINTR || errno == EAGAIN) {
+                return 0;
+            }
+            fail(path_ + ": read");
+        }
+        return static_cast<std::size_t>(n);
     }
 
     std::size_t write(std::span<const std::uint8_t> buffer) override {
-        return transfer_result(::write(fd_, buffer.data(), buffer.size()), "write");
-    }
-
-    std::size_t read_blocks(std::span<const iovec> blocks) override {
-        return transfer_result(::readv(fd_, blocks.data(), vector_count(blocks)), "readv");
-    }
-
-    std::size_t write_blocks(std::span<const iovec> blocks) override {
-        return transfer_result(::writev(fd_, blocks.data(), vector_count(blocks)), "writev");
+        const ssize_t n = ::write(fd_, buffer.data(), buffer.size());
+        if (n < 0) {
+            if (errno == EINTR || errno == EAGAIN) {
+                return 0;
+            }
+            fail(path_ + ": write");
+        }
+        return static_cast<std::size_t>(n);
     }
 
     Readiness wait(bool want_read, bool want_write, int timeout_ms) override {
@@ -112,24 +117,6 @@ public:
     }
 
 private:
-    static int vector_count(std::span<const iovec> blocks) {
-        if (blocks.size() > IOV_MAX) {
-            throw std::system_error(EINVAL, std::generic_category(), "too many device buffers");
-        }
-        return static_cast<int>(blocks.size());
-    }
-
-    std::size_t transfer_result(ssize_t n, const char* op) const {
-        if (n >= 0) {
-            return static_cast<std::size_t>(n);
-        }
-        const int error = errno;
-        if (error == EINTR || error == EAGAIN) {
-            return 0;
-        }
-        throw std::system_error(error, std::generic_category(), path_ + ": " + op);
-    }
-
     std::string path_;
     int fd_;
 };

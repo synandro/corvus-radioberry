@@ -26,8 +26,6 @@ public:
     Reply command(const Command& command) override;
     std::size_t read(std::span<std::uint8_t> buffer) override;
     std::size_t write(std::span<const std::uint8_t> buffer) override;
-    std::size_t read_blocks(std::span<const iovec> blocks) override;
-    std::size_t write_blocks(std::span<const iovec> blocks) override;
     Readiness wait(bool want_read, bool want_write, int timeout_ms) override;
     // As wait(), but with nothing ready it sleeps on `wake_fd` (up to
     // idle_wait_ms, or 1 ms when that is 0 and there is no timeout), so an

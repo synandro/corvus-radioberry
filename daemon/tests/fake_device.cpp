@@ -93,33 +93,6 @@ std::size_t FakeDevice::write(std::span<const std::uint8_t> buffer) {
     return n;
 }
 
-std::size_t FakeDevice::read_blocks(std::span<const iovec> blocks) {
-    const std::lock_guard lock(mutex);
-    std::size_t total = 0;
-    for (const auto& block : blocks) {
-        const auto n = read({static_cast<std::uint8_t*>(block.iov_base), block.iov_len});
-        total += n;
-        if (n < block.iov_len) {
-            break;
-        }
-    }
-    return total;
-}
-
-std::size_t FakeDevice::write_blocks(std::span<const iovec> blocks) {
-    const std::lock_guard lock(mutex);
-    std::size_t total = 0;
-    for (const auto& block : blocks) {
-        const auto room = std::min(block.iov_len, write_limit - total);
-        const auto n = write({static_cast<const std::uint8_t*>(block.iov_base), room});
-        total += n;
-        if (n < block.iov_len) {
-            break;
-        }
-    }
-    return total;
-}
-
 Readiness FakeDevice::wait(bool want_read, bool want_write, int timeout_ms) {
     Readiness r;
     {

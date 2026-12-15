@@ -52,7 +52,7 @@ public:
     // wait_ms and polls the statistics when due; with run clear nothing
     // streams and it waits without limit, so an idle radio costs no
     // wake-ups. Statistics are also polled when an RX overrun or a device
-    // error is pending. Reads up to four free blocks per call. When the ring is full the
+    // error is pending. Reads into one block; when the ring is full the
     // block is read and dropped, and an rx-queue-full fault is reported
     // once until a block is delivered again. Returns false after a device
     // error, which is reported as a fault and ends the pump.

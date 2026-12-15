@@ -38,29 +38,6 @@ TEST_CASE("a ring passes slots in order and refuses more than its capacity", "[r
     }
 }
 
-TEST_CASE("a batch uses only available slots across the end of the ring", "[ring]") {
-    SpscRing<int> ring(3);
-    for (int round = 0; round < 4; ++round) {
-        for (int i = 0; i < 3; ++i) {
-            int* slot = ring.acquire(static_cast<std::size_t>(i));
-            REQUIRE(slot != nullptr);
-            *slot = round * 3 + i;
-        }
-        CHECK(ring.front() == nullptr);
-        CHECK(ring.acquire(3) == nullptr);
-        ring.publish(3);
-        CHECK(ring.acquire() == nullptr);
-        CHECK(ring.front(3) == nullptr);
-        REQUIRE(ring.front(2) != nullptr);
-        CHECK(*ring.front(2) == round * 3 + 2);
-        for (int i = 0; i < 3; ++i) {
-            REQUIRE(ring.front() != nullptr);
-            CHECK(*ring.front() == round * 3 + i);
-            ring.pop();
-        }
-    }
-}
-
 TEST_CASE("a ring's size is right after the head wraps behind the tail", "[ring]") {
     SpscRing<int> ring(3);
     for (int i = 0; i < 3; ++i) {

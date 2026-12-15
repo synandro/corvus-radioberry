@@ -280,8 +280,8 @@ static inline bool rb_ring_put(struct rb_ring *r, const u8 *src, u32 len)
 	return true;
 }
 
-/* Copies up to len bytes without consuming them. */
-static inline u32 rb_ring_peek(const struct rb_ring *r, u8 *dst, u32 len)
+/* Copies up to len bytes out; returns the count. */
+static inline u32 rb_ring_get(struct rb_ring *r, u8 *dst, u32 len)
 {
 	u32 used = rb_ring_used(r);
 	u32 pos;
@@ -295,12 +295,6 @@ static inline u32 rb_ring_peek(const struct rb_ring *r, u8 *dst, u32 len)
 		first = len;
 	memcpy(dst, r->buf + pos, first);
 	memcpy(dst + first, r->buf, len - first);
-	return len;
-}
-
-static inline u32 rb_ring_get(struct rb_ring *r, u8 *dst, u32 len)
-{
-	len = rb_ring_peek(r, dst, len);
 	r->tail += len;
 	return len;
 }

@@ -10,7 +10,6 @@
 #include <poll.h>
 #include <radioberry_ioctl.h>
 #include <sys/ioctl.h>
-#include <sys/uio.h>
 #include <unistd.h>
 
 #include <array>
@@ -241,30 +240,6 @@ TEST_CASE("short reads and partial TX samples are rejected", "[read][write]") {
     CHECK(::write(fd.get(), buf.data(), 6) == -1);
     CHECK(errno == EINVAL);
     CHECK(::write(fd.get(), buf.data(), 0) == 0);
-}
-
-TEST_CASE("readv and writev count whole frames and samples across buffers", "[read][write][iov]") {
-    Fd fd;
-    REQUIRE(fd.get() >= 0);
-    configure(fd.get(), 0, 1);
-
-    std::array<std::uint8_t, 2> first{};
-    std::array<std::uint8_t, 5> second{};
-    second.back() = 0x5a;
-    iovec spans[] = {{first.data(), 2}, {nullptr, 0}, {second.data(), 5}};
-    CHECK(::readv(fd.get(), spans, 3) == 6);
-    CHECK(second.back() == 0x5a);  // the seventh byte is outside the frame
-
-    spans[2].iov_len = 3;
-    CHECK(::readv(fd.get(), spans, 3) == -1);
-    CHECK(errno == EINVAL);
-    CHECK(::writev(fd.get(), spans, 3) == -1);
-    CHECK(errno == EINVAL);
-
-    first.fill(0);
-    second.fill(0);
-    spans[2].iov_len = 2;
-    CHECK(::writev(fd.get(), spans, 3) == 4);
 }
 
 TEST_CASE("non-blocking writes fill the TX ring and it drains at 48 ksps", "[write]") {
