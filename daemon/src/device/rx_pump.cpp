@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "device/rx_pump.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <string>
 #include <utility>
@@ -95,28 +96,42 @@ void RxPump::poll_stats() {
 void RxPump::read() {
     const unsigned receivers = receivers_;
     const std::size_t frame = rx_frame_bytes(receivers);
-    RxBlock* block = ring_.acquire();
-    RxBlock& target = block != nullptr ? *block : scratch_;
-    const std::size_t n = device_.read(
-        std::span<std::uint8_t>(target.bytes.data(), RxBlock::kCapacity / frame * frame));
-    if (n == 0) {
-        return;
+    const std::size_t capacity = RxBlock::kCapacity / frame * frame;
+    std::array<iovec, 4> buffers;
+    std::size_t count = 0;
+    while (count < buffers.size()) {
+        RxBlock* block = ring_.acquire(count);
+        if (block == nullptr) {
+            break;
+        }
+        buffers[count++] = {block->bytes.data(), capacity};
     }
-    ++sequence_;
-    if (block == nullptr) {
-        ++blocks_dropped_;
-        if (!dropping_) {
-            dropping_ = true;
-            sink_({FaultKind::RxQueueFull, 1, {}});
+    if (count == 0) {
+        if (device_.read({scratch_.bytes.data(), capacity}) != 0) {
+            ++sequence_;
+            ++blocks_dropped_;
+            if (!dropping_) {
+                dropping_ = true;
+                sink_({FaultKind::RxQueueFull, 1, {}});
+            }
         }
         return;
     }
-    target.size = n;
-    target.receivers = receivers;
-    target.rate_code = rate_code_;
-    target.sequence = sequence_;
-    ring_.publish();
-    ++blocks_;
+    std::size_t bytes = device_.read_blocks(std::span(buffers).first(count));
+    std::size_t filled = 0;
+    while (bytes > 0) {
+        RxBlock& block = *ring_.acquire(filled++);
+        block.size = std::min(bytes, capacity);
+        block.receivers = receivers;
+        block.rate_code = rate_code_;
+        block.sequence = ++sequence_;
+        bytes -= block.size;
+    }
+    if (filled == 0) {
+        return;
+    }
+    ring_.publish(filled);
+    blocks_ += filled;
     dropping_ = false;
 }
 

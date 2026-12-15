@@ -17,6 +17,8 @@ struct TxBlock {
     static constexpr std::size_t kCapacity = 256 * kTxSampleBytes;
     std::array<std::uint8_t, kCapacity> bytes{};
     std::size_t size = 0;  // a whole number of samples
+
+    bool valid() const { return size <= kCapacity && size % kTxSampleBytes == 0; }
 };
 
 // The TX device thread's work: blocks from the ring into the driver, in
@@ -32,7 +34,7 @@ public:
            std::uint32_t ring_limit_words = 0);
 
     // One pass: waits for a block (until `stop` or a ring wake-up), then
-    // up to wait_ms for room in the driver, and writes what fits. A block
+    // up to wait_ms for room in the driver, and writes up to four queued blocks. A block
     // that is not whole samples is dropped with a tx-invalid-block fault.
     // Returns false after a device error, which is reported as a fault and
     // ends the pump.

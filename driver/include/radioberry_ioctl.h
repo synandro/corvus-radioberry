@@ -16,6 +16,9 @@
  *         big-endian two's complement value, at the gateware's 48 ksps.
  *         Partial samples are rejected with EINVAL. Blocks when the TX
  *         ring is full unless O_NONBLOCK.
+ * readv() and writev() use the same layouts and byte counts across the
+ *         entire vector. A frame or sample may span entries. Short transfers
+ *         report whole RX frames or TX samples.
  * ioctl() see below. The device is exclusive: a second open fails with
  *         EBUSY. Closing it sends the gateware a command that clears run,
  *         PTT, the TX permission bit, PA enable and drive.

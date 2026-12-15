@@ -31,37 +31,37 @@ public:
 
     std::size_t capacity() const { return slots_.size() - 1; }
 
-    // Producer: the next free slot, or nullptr when the ring is full.
-    T* acquire() {
+    // Producer: a free slot counting from the next write position, or nullptr.
+    T* acquire(std::size_t offset = 0) {
         const std::size_t head = head_.load(std::memory_order_relaxed);
-        if (advance(head) == tail_.load(std::memory_order_acquire)) {
+        if (offset >= capacity() - distance(tail_.load(std::memory_order_acquire), head)) {
             return nullptr;
         }
-        return &slots_[head];
+        return &slots_[advance(head, offset)];
     }
-    // Producer: hands the slot from acquire() to the consumer.
-    void publish() {
-        head_.store(advance(head_.load(std::memory_order_relaxed)), std::memory_order_release);
+    // Producer: hands the first count acquired slots to the consumer.
+    void publish(std::size_t count = 1) {
+        head_.store(advance(head_.load(std::memory_order_relaxed), count), std::memory_order_release);
         wake();
     }
 
-    // Consumer: the oldest published slot, or nullptr when empty.
-    T* front() {
+    // Consumer: a published slot counting from the oldest, or nullptr.
+    T* front(std::size_t offset = 0) {
         const std::size_t tail = tail_.load(std::memory_order_relaxed);
-        if (tail == head_.load(std::memory_order_acquire)) {
+        if (offset >= distance(tail, head_.load(std::memory_order_acquire))) {
             return nullptr;
         }
-        return &slots_[tail];
+        return &slots_[advance(tail, offset)];
     }
     // Consumer: frees the slot from front().
     void pop() {
-        tail_.store(advance(tail_.load(std::memory_order_relaxed)), std::memory_order_release);
+        tail_.store(advance(tail_.load(std::memory_order_relaxed), 1), std::memory_order_release);
     }
 
     std::size_t size() const {
         const std::size_t head = head_.load(std::memory_order_acquire);
         const std::size_t tail = tail_.load(std::memory_order_acquire);
-        return head >= tail ? head - tail : slots_.size() - (tail - head);
+        return distance(tail, head);
     }
     bool empty() const { return size() == 0; }
 
@@ -98,7 +98,13 @@ private:
                       std::atomic<std::uint32_t>::is_always_lock_free,
                   "the futex word must be a plain 32-bit integer");
 
-    std::size_t advance(std::size_t i) const { return i + 1 == slots_.size() ? 0 : i + 1; }
+    std::size_t distance(std::size_t from, std::size_t to) const {
+        return to >= from ? to - from : slots_.size() - (from - to);
+    }
+    std::size_t advance(std::size_t i, std::size_t count) const {
+        const std::size_t next = i + count;
+        return next >= slots_.size() ? next - slots_.size() : next;
+    }
 
     std::uint32_t* futex_word() { return reinterpret_cast<std::uint32_t*>(&signal_); }
     // Sleeps while signal_ still holds `seen`; a signal or spurious return

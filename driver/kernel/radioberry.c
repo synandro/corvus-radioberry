@@ -54,6 +54,7 @@
 #include <linux/spi/spi.h>
 #include <linux/spinlock.h>
 #include <linux/uaccess.h>
+#include <linux/uio.h>
 #include <linux/wait.h>
 
 #include "radioberry_ioctl.h"
@@ -188,6 +189,7 @@ struct rb_dev {
 	spinlock_t rx_lock; /* parser, rx ring, rx statistics */
 	struct rb_rx_parser parser;
 	struct rb_ring rx_ring;
+	u64 rx_generation; /* incremented when queued frames are discarded */
 	u8 *rx_ring_buf;
 	u32 rx_period;
 	unsigned int receivers;
@@ -277,6 +279,13 @@ static int rb_command_locked(struct rb_dev *rb, const u8 *tx, u8 *rx)
 	return 0;
 }
 
+static void rb_reset_rx_ring(struct rb_dev *rb)
+{
+	lockdep_assert_held(&rb->rx_lock);
+	rb_ring_reset(&rb->rx_ring);
+	rb->rx_generation++;
+}
+
 /*
  * RX moves only while run is set. The gateware streams RX whatever run
  * says, so with run clear (closed, or open with no client streaming) the
@@ -297,7 +306,7 @@ static void rb_rx_gate(struct rb_dev *rb)
 	} else if (READ_ONCE(rb->run) && rb->rx_paused) {
 		spin_lock_irqsave(&rb->rx_lock, flags);
 		rb_rx_set_receivers(&rb->parser, rb->receivers);
-		rb_ring_reset(&rb->rx_ring);
+		rb_reset_rx_ring(rb);
 		rb->rx_overrun = false;
 		spin_unlock_irqrestore(&rb->rx_lock, flags);
 		WRITE_ONCE(rb->rx_paused, false);
@@ -1901,7 +1910,7 @@ static void rb_reset_stream_state(struct rb_dev *rb)
 	rb->rate_code = 0;
 	rb_rx_init(&rb->parser, 1);
 	rb->rx_period = rb_rx_period_bytes(0, 1, RB_RX_MIN_PERIOD, RB_RX_SLOT_BYTES);
-	rb_ring_reset(&rb->rx_ring);
+	rb_reset_rx_ring(rb);
 	rb->rx_overrun = false;
 	memset(&rb->stats, 0, sizeof(rb->stats));
 	spin_unlock_irqrestore(&rb->rx_lock, flags);
@@ -2056,7 +2065,7 @@ static int rb_open(struct inode *inode, struct file *file)
 	}
 
 	spin_lock_irqsave(&rb->rx_lock, flags);
-	rb_ring_reset(&rb->rx_ring);
+	rb_reset_rx_ring(rb);
 	rb->rx_overrun = false;
 	spin_unlock_irqrestore(&rb->rx_lock, flags);
 	spin_lock_irqsave(&rb->tx_lock, flags);
@@ -2108,116 +2117,142 @@ static int rb_release(struct inode *inode, struct file *file)
 	return 0;
 }
 
-static bool rb_rx_ready(struct rb_dev *rb, unsigned int frame_bytes)
+static bool rb_rx_ready(struct rb_dev *rb)
 {
 	unsigned long flags;
 	bool ready;
 
 	spin_lock_irqsave(&rb->rx_lock, flags);
-	ready = rb_ring_used(&rb->rx_ring) >= frame_bytes;
+	ready = rb_ring_used(&rb->rx_ring) != 0;
 	spin_unlock_irqrestore(&rb->rx_lock, flags);
 	return ready;
 }
 
-static ssize_t rb_read(struct file *file, char __user *buf, size_t count, loff_t *ppos)
+/* On a user fault only complete frames or samples count towards the transfer. */
+static u32 rb_whole_copy(struct iov_iter *iter, u32 copied, u32 unit)
 {
-	struct rb_dev *rb = rb_from_file(file);
-	unsigned int frame_bytes;
-	unsigned long flags;
-	size_t done = 0;
-	u32 chunk, got;
-	int ret;
+	u32 partial = copied % unit;
 
+	if (partial)
+		iov_iter_revert(iter, partial);
+	return copied - partial;
+}
+
+static ssize_t rb_read_iter(struct kiocb *iocb, struct iov_iter *to)
+{
+	struct file *file = iocb->ki_filp;
+	struct rb_dev *rb = rb_from_file(file);
+	unsigned long flags;
+	u32 frame_bytes, chunk, copied;
+	u64 generation;
+	ssize_t done = 0;
+	int ret = 0;
+
+retry:
+	mutex_lock(&rb->io_lock);
 	spin_lock_irqsave(&rb->rx_lock, flags);
 	frame_bytes = rb_rx_frame_bytes(&rb->parser);
-	spin_unlock_irqrestore(&rb->rx_lock, flags);
-	if (count < frame_bytes)
-		return -EINVAL;
-
-	if (!rb_rx_ready(rb, frame_bytes)) {
-		if (file->f_flags & O_NONBLOCK)
+	generation = rb->rx_generation;
+	if (iov_iter_count(to) < frame_bytes) {
+		ret = -EINVAL;
+		goto out;
+	}
+	if (!rb_ring_used(&rb->rx_ring)) {
+		spin_unlock_irqrestore(&rb->rx_lock, flags);
+		mutex_unlock(&rb->io_lock);
+		if ((file->f_flags & O_NONBLOCK) || (iocb->ki_flags & IOCB_NOWAIT))
 			return -EAGAIN;
-		ret = wait_event_interruptible(rb->rx_wait, rb_rx_ready(rb, frame_bytes));
+		ret = wait_event_interruptible(rb->rx_wait, rb_rx_ready(rb));
 		if (ret)
 			return ret;
+		goto retry;
 	}
 
-	mutex_lock(&rb->io_lock);
-	while (done + frame_bytes <= count) {
-		chunk = (u32)min_t(size_t, count - done, RB_CHUNK_BYTES);
+	while (iov_iter_count(to) >= frame_bytes) {
+		chunk = min_t(size_t, iov_iter_count(to), RB_CHUNK_BYTES);
+		chunk = min(chunk, rb_ring_used(&rb->rx_ring));
 		chunk -= chunk % frame_bytes;
 		if (!chunk)
 			break;
-		spin_lock_irqsave(&rb->rx_lock, flags);
-		if (rb_rx_frame_bytes(&rb->parser) != frame_bytes) {
-			spin_unlock_irqrestore(&rb->rx_lock, flags);
-			break; /* receiver count changed under us */
-		}
-		got = rb_ring_used(&rb->rx_ring);
-		got -= got % frame_bytes;
-		got = rb_ring_get(&rb->rx_ring, rb->io_buf, min(chunk, got));
+		rb_ring_peek(&rb->rx_ring, rb->io_buf, chunk);
 		spin_unlock_irqrestore(&rb->rx_lock, flags);
-		if (!got)
+
+		copied = rb_whole_copy(to, copy_to_iter(rb->io_buf, chunk, to), frame_bytes);
+		done += copied;
+
+		spin_lock_irqsave(&rb->rx_lock, flags);
+		if (copied != chunk)
+			ret = -EFAULT;
+		/* A command may have discarded this layout during the user copy. */
+		if (generation != rb->rx_generation)
 			break;
-		if (copy_to_user(buf + done, rb->io_buf, got)) {
-			mutex_unlock(&rb->io_lock);
-			return done ? (ssize_t)done : -EFAULT;
-		}
-		done += got;
+		rb->rx_ring.tail += copied;
+		if (ret)
+			break;
 	}
+out:
+	spin_unlock_irqrestore(&rb->rx_lock, flags);
 	mutex_unlock(&rb->io_lock);
-	return (ssize_t)done;
+	return done ? done : ret;
 }
 
-static bool rb_tx_space(struct rb_dev *rb, u32 bytes)
+static u32 rb_tx_room(struct rb_dev *rb)
 {
 	unsigned long flags;
-	bool space;
+	u32 room;
 
 	spin_lock_irqsave(&rb->tx_lock, flags);
-	space = rb_ring_free(&rb->tx_ring) >= bytes;
+	room = rb_ring_free(&rb->tx_ring);
 	spin_unlock_irqrestore(&rb->tx_lock, flags);
-	return space;
+	return room;
 }
 
-static ssize_t rb_write(struct file *file, const char __user *buf, size_t count, loff_t *ppos)
+static ssize_t rb_write_iter(struct kiocb *iocb, struct iov_iter *from)
 {
+	struct file *file = iocb->ki_filp;
 	struct rb_dev *rb = rb_from_file(file);
 	unsigned long flags;
-	size_t done = 0;
-	u32 chunk;
-	int ret;
+	u32 chunk, copied;
+	ssize_t done = 0;
+	int ret = 0;
 
-	if (count % RB_TX_SAMPLE_BYTES)
+	if (iov_iter_count(from) % RB_TX_SAMPLE_BYTES)
 		return -EINVAL;
 
 	mutex_lock(&rb->io_lock);
-	while (done < count) {
-		chunk = (u32)min_t(size_t, count - done, RB_CHUNK_BYTES);
-		if (!rb_tx_space(rb, chunk)) {
-			if (file->f_flags & O_NONBLOCK) {
-				mutex_unlock(&rb->io_lock);
-				return done ? (ssize_t)done : -EAGAIN;
+	while (iov_iter_count(from)) {
+		chunk = min_t(size_t, iov_iter_count(from), RB_CHUNK_BYTES);
+		chunk = min(chunk, rb_tx_room(rb));
+		if (!chunk) {
+			if ((file->f_flags & O_NONBLOCK) || (iocb->ki_flags & IOCB_NOWAIT)) {
+				ret = -EAGAIN;
+				break;
 			}
 			mutex_unlock(&rb->io_lock);
-			ret = wait_event_interruptible(rb->tx_wait, rb_tx_space(rb, chunk));
+			ret = wait_event_interruptible(rb->tx_wait,
+						       rb_tx_room(rb) >= RB_TX_SAMPLE_BYTES);
 			if (ret)
-				return done ? (ssize_t)done : ret;
+				return done ? done : ret;
 			mutex_lock(&rb->io_lock);
+			continue;
 		}
-		if (copy_from_user(rb->io_buf, buf + done, chunk)) {
-			mutex_unlock(&rb->io_lock);
-			return done ? (ssize_t)done : -EFAULT;
+		copied = rb_whole_copy(from, copy_from_iter(rb->io_buf, chunk, from),
+				       RB_TX_SAMPLE_BYTES);
+		if (copied) {
+			rb_tx_pack(rb->io_buf, rb->pack_buf, copied / RB_TX_SAMPLE_BYTES);
+			spin_lock_irqsave(&rb->tx_lock, flags);
+			rb_ring_put(&rb->tx_ring, (const u8 *)rb->pack_buf, copied);
+			spin_unlock_irqrestore(&rb->tx_lock, flags);
+			done += copied;
+			wake_up(&rb->work_wait);
 		}
-		rb_tx_pack(rb->io_buf, rb->pack_buf, chunk / RB_TX_SAMPLE_BYTES);
-		spin_lock_irqsave(&rb->tx_lock, flags);
-		rb_ring_put(&rb->tx_ring, (const u8 *)rb->pack_buf, chunk);
-		spin_unlock_irqrestore(&rb->tx_lock, flags);
-		wake_up(&rb->work_wait);
-		done += chunk;
+		if (copied != chunk) {
+			ret = -EFAULT;
+			break;
+		}
 	}
 	mutex_unlock(&rb->io_lock);
-	return (ssize_t)done;
+	return done ? done : ret;
 }
 
 static __poll_t rb_poll(struct file *file, poll_table *wait)
@@ -2234,7 +2269,7 @@ static __poll_t rb_poll(struct file *file, poll_table *wait)
 	if (rb->rx_overrun)
 		mask |= EPOLLERR;
 	spin_unlock_irqrestore(&rb->rx_lock, flags);
-	if (rb_tx_space(rb, RB_TX_SAMPLE_BYTES))
+	if (rb_tx_room(rb) >= RB_TX_SAMPLE_BYTES)
 		mask |= EPOLLOUT | EPOLLWRNORM;
 	return mask;
 }
@@ -2253,7 +2288,7 @@ static void rb_observe_command(struct rb_dev *rb, const u8 *tx)
 		rb_trace(rb, "receivers %u -> %u, rate code %u -> %u\n", rb->receivers, receivers,
 			 rb->rate_code, rate_code);
 		rb_rx_set_receivers(&rb->parser, receivers);
-		rb_ring_reset(&rb->rx_ring);
+		rb_reset_rx_ring(rb);
 		rb->receivers = receivers;
 	}
 	rb->rate_code = rate_code;
@@ -2344,8 +2379,8 @@ static const struct file_operations rb_fops = {
 	.owner = THIS_MODULE,
 	.open = rb_open,
 	.release = rb_release,
-	.read = rb_read,
-	.write = rb_write,
+	.read_iter = rb_read_iter,
+	.write_iter = rb_write_iter,
 	.poll = rb_poll,
 	.unlocked_ioctl = rb_ioctl,
 	.compat_ioctl = compat_ptr_ioctl,
